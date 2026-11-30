@@ -26,13 +26,9 @@ export function LensBar({ lens, onChange }: { lens: Lens; onChange: (lens: Lens)
 			<TabsList aria-label="What the side bar lists" className="w-full">
 				{LENSES.map((l) => {
 					const Icon = LENS_ICON[l];
-					const on = l === lens;
 					return (
 						<HoverTooltip key={l}>
-							<TooltipTrigger render={<TabsTrigger value={l} data-lens={l} aria-label={LENS_LABEL[l]} className={on ? "min-w-0 flex-none" : "px-0"} />}>
-								<Icon data-icon={on ? "inline-start" : undefined} />
-								{on ? <span className="truncate">{LENS_LABEL[l]}</span> : null}
-							</TooltipTrigger>
+							<TooltipTrigger render={<TabsTrigger value={l} data-lens={l} aria-label={LENS_LABEL[l]} />}><Icon /></TooltipTrigger>
 							<TooltipContent>{`${LENS_LABEL[l]}: ${LENS_ABOUT[l]}`}</TooltipContent>
 						</HoverTooltip>
 					);
@@ -61,7 +57,7 @@ export function LensChips({ scope, chips, pressed, multiple = true, onChange }: 
 		<div data-slot="lens-chips" className="flex flex-wrap gap-1 [-webkit-app-region:no-drag]">
 			{scope ? (
 				<DropdownMenu>
-					<DropdownMenuTrigger render={<Button variant="outline" size="sm" data-slot="lens-scope" data-value={scope.value} aria-label={scope.label} className={cn("max-w-full rounded-full", chosen && ACTIVE)} />}>
+					<DropdownMenuTrigger render={<Button variant="outline" size="sm" data-slot="lens-scope" data-value={scope.value} aria-label={scope.label} className={cn("max-w-full", chosen && ACTIVE)} />}>
 						<span className="truncate">{chosen?.label ?? scope.every}</span>
 						<ChevronDownIcon data-icon="inline-end" />
 					</DropdownMenuTrigger>
@@ -77,7 +73,7 @@ export function LensChips({ scope, chips, pressed, multiple = true, onChange }: 
 			) : null}
 			{chips.length ? (
 				<ToggleGroup aria-label="Filters" variant="outline" size="sm" spacing={1} multiple={multiple} value={pressed} onValueChange={(values: string[]) => (multiple || values.length ? onChange(values) : undefined)} className="contents">
-					{chips.map((c) => <ToggleGroupItem key={c.id} value={c.id} data-chip={c.id} className={cn("rounded-full", PRESSED)}>{c.label}</ToggleGroupItem>)}
+					{chips.map((c) => <ToggleGroupItem key={c.id} value={c.id} data-chip={c.id} className={PRESSED}>{c.label}</ToggleGroupItem>)}
 				</ToggleGroup>
 			) : null}
 		</div>
