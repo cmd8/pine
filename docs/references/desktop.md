@@ -145,7 +145,7 @@ needs something new says so: update pine and restart it.
 
 ## The window
 
-The side bar at the left lists the agents' conversations through a lens, with the event log, Settings, the Manual
+The side bar at the left shows one agent and its conversations, with the event log, Settings, the Manual
 and whether pine answers at its foot. Tabs hold conversations, Settings, the event log, the side
 panel (a conversation's files, terminal and browser) and the view.
 
@@ -154,18 +154,28 @@ On Linux and Windows the menu button (☰) at the right of the tab bar replaces 
 type `Pine <folder>` in a terminal, for a conversation that works in it. The icon's badge counts
 conversations that wait for you.
 
-**The side bar.** It lists the conversations of every agent through a lens. The lens bar at its top
-picks the lens: how the list is sorted and grouped. The chips under the bar make the list shorter.
-Search, Events, Settings, the Manual and the machine at its foot are the same in every lens. Each
-window keeps its lens. Drag the edge to resize; `⌘B` hides it.
+**The side bar.** It shows one agent at a time: the agent of the conversation in front. Under the
+agent switcher at its top are that agent's own conversation (`main conversation`), in no group, then its groups,
+pinned ones, then the rest by last use or name. Conversations of other agents stay in their tabs.
+Drag the edge to resize; `⌘B` hides it.
 
-| Lens | What it shows | Its chips |
-|---|---|---|
-| `All` | Every conversation of every agent that something was said in, by time: Pinned, Today, Yesterday, This week, Earlier. Each row has its agent's avatar | One agent; `Unread` (needs you, failed or a new answer), `Working`, `Pinned` |
-| `Projects` | Conversations by folder. A repository's worktrees are under it, each with its conversations. Conversations in no folder are last, under Agent workspaces, folded until you open it | One agent; `Has worktree` |
-| `Worktrees` | The worktrees conversations work in, of every repository, by state: Working, Ready to merge (commits ahead, nothing uncommitted, no conflict), Stale (its folder is gone, or unused for 7 days). A line says `+3` (commits ahead), `dirty` or how long it was unused; a click offers to merge, update or discard it. Its conversations are under it | One repository; `Dirty`, `Ahead`, `Stale` |
-| `Agents` | Every agent as a line that folds, with its conversations under it: its own (`main conversation`), in no group, then its groups, pinned ones, then the rest by last use or name. The lens a window starts with | None |
-| `Automations` | Sources, schedules and routes with whom each wakes, when a source last reported and when a schedule runs next; a click opens it. Recently woke: the conversations they wake, the newest first | `All`, `Sources`, `Schedules`, `Routes` |
+**Lenses.** The lens bar above the agent switcher picks what the side bar lists. `Agents` is the
+side bar as described here, one agent at a time, and the lens a window starts with. The other
+lenses list across all agents: each has chips under the bar that make its list shorter, and a `+`
+at the head of its list that makes a new one of what it lists. Search, Events, Settings, the Manual
+and the machine at the foot are the same in every lens. Each window keeps its lens.
+
+| Lens | What it shows | Its chips | Its `+` |
+|---|---|---|---|
+| `All` | Every conversation of every agent that something was said in, by time: Pinned, Today, Yesterday, This week, Earlier. Each row has its agent's avatar | One agent; `Unread` (needs you, failed or a new answer), `Working`, `Pinned` | New conversation, with the agent of the chip, else the one of the conversation in front |
+| `Projects` | Conversations by folder. A repository's worktrees are under it, each with its conversations. Conversations in no folder are last, under Agent workspaces, folded until you open it | One agent; `Has worktree` | Open a folder…: a conversation in a folder you pick, with the agent of the chip, else one you pick |
+| `Worktrees` | The worktrees conversations work in, of every repository, by state: Working, Ready to merge (commits ahead, nothing uncommitted, no conflict), Stale (its folder is gone, or unused for 7 days). A line says `+3` (commits ahead), `dirty`, `gone` or how long it was unused; a click offers to merge, update or discard it. Its conversations are under it | One repository; `Dirty`, `Ahead`, `Stale` | New conversation in a worktree: of the repository of the chip, else of one you pick |
+| `Agents` | One agent, picked in the agent switcher, with its conversations and groups | None | The `+` at the head of the conversations (below) |
+| `Automations` | Sources, schedules and routes with whom each wakes, when a source last reported and when a schedule runs next; a click opens it. Recently woke: the conversations they wake, the newest first | `All`, `Sources`, `Schedules`, `Routes` | New source…, New schedule…, New route…: the dialogs of Settings > Events |
+
+**Other agents' activity.** Right under the switcher, a section, Other agents (its title folds it),
+gives each other agent that needs something a line: its name, what it needs and its mark. A click opens its conversation that needs it. Three
+lines at most, then `N more`, which opens the switcher. With nothing going on there are no lines.
 
 | Mark | What it means |
 |---|---|
@@ -174,24 +184,28 @@ window keeps its lens. Drag the edge to resize; `⌘B` hides it.
 | A red cross (`failed`) | Its last run stopped with an error, and you have not opened that conversation since |
 | A dot (`new answer`) | It answered, in a tab or in a conversation no tab shows, and you have not opened it since |
 
-A folded agent's line shows the weightiest mark of its conversations, and an open one `!` alone.
 The marks of a run that ended are kept while the window is open; reloading it clears them.
 
-| In the Agents lens | What it does |
+| In the agent switcher | What it does |
 |---|---|
-| An agent's line | Folds and opens its conversations. Folded, it shows how many it has |
-| `…` New conversation, Open a folder…, New Group… | For that agent: a new conversation; one in a folder you pick; an empty group |
-| `…` Sort by Last Used, Name | The order of its conversations and groups |
-| `…` **Rename…**, **Color…**, Agent settings… | Its name, turned into a field; its color, over its avatar; its page in Settings |
-| `…` **Remove…** | Not the main agent; asks whether to keep its folder |
-| New agent… | After the last agent. Name, instructions, model; its conversation opens in a tab |
+| The switcher | The agent shown, with what it is for. Opens a list of every agent with its mark: those that need you first, then working, failed, new answer, then the rest |
+| Find an agent | The field at the top of that list: type part of a name. Only the list of agents scrolls; the actions below stay in reach |
+| An agent | Shows it, and brings its conversation used last to the front (its own when none was). In a phone-wide window the side bar stays open on its conversations, for you to pick one |
+| **Rename…**, **Color…**, Agent settings… | Its name, turned into a field; its color, over its avatar; its page in Settings |
+| **Remove…** | Not the main agent; asks whether to keep its folder |
+| New agent… | Name, instructions, model; its conversation opens in a tab |
+
+| At the head of the conversations (Conversations) | What it does |
+|---|---|
+| `+` New conversation, Open a folder…, New Group… | For the agent shown: a new conversation; one in a folder you pick; an empty group |
+| `+` Sort by Last Used, Name | The order of its conversations and groups |
 
 A conversation's right click: Open, Pin, Rename, Branch, Move to Group…, Open in New Window, Remove
 (Start over for an agent's own). Agents made or removed elsewhere (by the main agent, `pine agent add`, the terminal UI) show up or
 go within seconds.
 
 **Groups of conversations** ([agents.md](agents.md#groups-of-conversations)): New Group… is in the
-`…` menu of an agent's line in the Agents lens, where its groups show. The agent's own conversation and its branches are in no
+`+` menu at the head of the conversations. The agent's own conversation and its branches are in no
 group: they stay at the top. Drag a conversation onto a group, or among the conversations in no group to take it out; its
 branches go along. Without a mouse: Move to Group…, or `Move conversation to group` in the palette
 (`/group`). A group's Remove Group… asks, then removes the group and all its conversations for good.
@@ -204,11 +218,11 @@ side bar. With no tab open, `⌘W` closes the window. Close Others and the like 
 for your answer, and an approval with no tab open opens the agent's main conversation.
 
 **With the keyboard.** In the side bar, Tab moves from the lens bar (arrows move in it, Enter or
-Space picks a lens) to its chips, Search, then the list. In the Agents lens that is each agent's
-line (Enter or Space folds it), its `…`, then its conversations: the agent's own one, each group,
-the rest. Arrows move and Enter opens. A row of tabs is one Tab stop (arrows, then Enter or Space).
-A row's buttons (an agent's `…`, a group's `+`, remove) show on hover or keyboard focus, always in
-a narrow window, and are Tab stops after their row.
+Space picks a lens) to the agent switcher, or in another lens its chips, then Search, the `+` at the
+head of the conversations, then the conversations: the agent's own one, each group, the rest.
+Arrows move and Enter opens. A row of tabs is one Tab stop (arrows, then Enter or Space). A row's
+buttons (a group's `+`, remove) show on hover or keyboard focus, always in a narrow window, and are
+Tab stops after their row. The `+` at the head of the conversations always shows.
 
 **A conversation.** An empty one shows its agent: purpose, model, mode, whom it delegates to, and
 its skills, sources, schedules and MCP servers. Each turn's work (tool calls, thoughts, sub-tasks)
