@@ -34,6 +34,8 @@ export interface Part {
 
 /** Words that say the same thing in pine. Each line is one group; a word of a group finds the others, at half weight. */
 const SYNONYMS: string[][] = [
+	// The side bar's lenses: what somebody calls a way to sort and group the list of conversations.
+	["lens", "grouping", "perspective"],
 	["schedule", "cron", "timer", "reminder", "remind", "alarm", "recurring", "periodic", "daily", "hourly", "interval", "heartbeat", "clock", "time"],
 	["source", "watch", "monitor", "observe", "listen", "trigger", "event", "sensor", "feed"],
 	["subscribe", "subscription", "listen", "follow", "wake", "notify", "notification"],
