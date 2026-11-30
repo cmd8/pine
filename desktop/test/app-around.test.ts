@@ -404,7 +404,7 @@ test("what another agent calls for has a line of its own under the switcher, whi
 
 test("the lens bar leaves the agent's side bar as it is and adds the All lens: every agent's conversations by time, which its chips narrow and its + adds to", async () => {
 	await showAgent("main");
-	await sees(`${LENS_BAR}[data-lens=agents] [data-lens=agents][aria-pressed=true]`);
+	await sees(`${LENS_BAR}[data-lens=agents] [data-lens=agents][aria-selected=true]`);
 	await sees("[data-slot=sidebar] [data-slot=conversations-actions]");
 	assert.ok((await api("POST", "/agents/scout/prompt", { prompt: mockMsg([{ text: "quiet answer" }], "QUIET "), session: "hushed" })).ok);
 	await sees(`[data-slot=sidebar] [data-agent-activity] [data-activity=scout][data-standing=unread]`);

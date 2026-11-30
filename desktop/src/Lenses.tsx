@@ -94,12 +94,16 @@ function AllLens({ entries }: { entries: Entry[] }) {
 		return standing === "working" ? chips.has("working") : standing !== undefined && chips.has("unread");
 	});
 	const { pinned, days } = timeline(shown, Date.now());
-	const agent = s.lensAgent ?? s.scopedAgent?.id;
+	const agent = s.lensAgent;
+	const converse = async () => {
+		const picked = await s.whichAgent("New conversation with", agent);
+		if (picked) await s.newConversation(picked);
+	};
 	return (
 		<>
 			<SidebarGroup className="pb-0" data-slot="lens-head">
-				<LensHead label="Conversations" about={agent ? `Conversations: new with ${agent}` : "Conversations: new"}>
-					<DropdownMenuItem data-lens-action="conversation" onClick={() => void s.newConversation(agent)}><PlusIcon />{agent ? `New conversation with ${agent}` : "New conversation"}</DropdownMenuItem>
+				<LensHead label="Conversations" about={agent ? `Conversations: new with ${agent}` : "Conversations: new with an agent you pick"}>
+					<DropdownMenuItem data-lens-action="conversation" onClick={() => void converse()}><PlusIcon />{agent ? `New conversation with ${agent}` : "New conversation…"}</DropdownMenuItem>
 				</LensHead>
 			</SidebarGroup>
 			{shown.length ? null : <LensEmpty title="No conversations">{entries.length ? "None matches the filters above." : "What you say to an agent shows here, the newest first."}</LensEmpty>}

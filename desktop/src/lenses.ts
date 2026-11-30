@@ -1,8 +1,8 @@
 import type { Conversation, WorktreeInfo } from "./api.ts";
 
-export type Lens = "all" | "projects" | "worktrees" | "agents" | "automations";
+export type Lens = "agents" | "all" | "projects" | "worktrees" | "automations";
 
-export const LENSES: Lens[] = ["all", "projects", "worktrees", "agents", "automations"];
+export const LENSES: Lens[] = ["agents", "all", "projects", "worktrees", "automations"];
 
 export const DEFAULT_LENS: Lens = "agents";
 

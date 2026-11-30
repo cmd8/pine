@@ -22,9 +22,9 @@ export const LensBar: Story = { args: { start: "all" } };
 export const LensBarPicked: Story = {
 	args: { start: "agents" },
 	play: async ({ canvas, canvasElement, userEvent }) => {
-		await userEvent.click(canvas.getByRole("button", { name: "Worktrees" }));
+		await userEvent.click(canvas.getByRole("tab", { name: "Worktrees" }));
 		await expect(canvasElement.querySelector("[data-slot=lens-bar]")).toHaveAttribute("data-lens", "worktrees");
-		await userEvent.click(canvas.getByRole("button", { name: "Worktrees" }));
+		await userEvent.click(canvas.getByRole("tab", { name: "Worktrees" }));
 		await expect(canvasElement.querySelector("[data-slot=lens-bar]")).toHaveAttribute("data-lens", "worktrees");
 	},
 };
