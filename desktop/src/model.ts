@@ -2733,7 +2733,7 @@ export class Store extends Model {
 	}
 
 	/** A conversation that works in a folder of the owner's: the one that already does, or a new one named after it. */
-	async openFolder(dir: string, named?: string, worktree = false): Promise<void> {
+	async openFolder(dir: string, named?: string, worktree: boolean | string = false): Promise<void> {
 		const agent = await this.whichAgent(`Which agent works in ${worktree ? "a worktree of " : ""}${baseName(dir)}?`, named);
 		if (!agent) return;
 		const used = await api.folders(agent).catch(() => [] as Array<{ session: string; folder: string }>);
@@ -2746,7 +2746,7 @@ export class Store extends Model {
 		for (let n = 2; taken.has(name); n++) name = `${base}-${n}`;
 		const done = await this.attempt(() => api.setFolder(agent, name, dir));
 		if (!done) return;
-		const made = worktree ? await this.attempt(() => api.makeWorktree(agent, name)) : undefined;
+		const made = worktree ? await this.attempt(() => api.makeWorktree(agent, name, typeof worktree === "string" ? worktree : undefined)) : undefined;
 		await this.openTab(agent, name);
 		if (made && this.active?.kind === "chat") this.active.note(worktreeNote(made));
 	}

@@ -286,8 +286,13 @@ export function LensAddItems() {
 		if (dir) await s.openFolder(dir, agent);
 	};
 	const inWorktree = async () => {
-		const dir = repo ?? (await s.chooseFolder("Choose a repository for a new conversation in a worktree"));
-		if (dir) await s.openFolder(dir, undefined, true);
+		const known = projects(lensEntries()).map((p) => p.folder);
+		const items = [...known.map((folder) => ({ value: folder, label: baseName(folder), about: tilde(folder) })), { value: "pick", label: "Choose a folder…", about: s.remote ? `any folder on ${s.remote}` : "any of your folders" }];
+		const chosen = repo ?? (known.length ? await s.pick({ title: "Repository for a new conversation in a worktree", items }) : "pick");
+		const dir = chosen === "pick" ? await s.chooseFolder("Choose a repository for a new conversation in a worktree") : chosen;
+		if (!dir) return;
+		const name = await s.pick({ title: `Name of the new worktree of ${baseName(dir)}`, items: [], free: true, placeholder: "A short name, such as dark-mode" });
+		if (name?.trim()) await s.openFolder(dir, undefined, name.trim());
 	};
 	if (s.lens === "all") return <DropdownMenuItem data-lens-action="conversation" onClick={() => void converse()}><PlusIcon />{agent ? `New conversation with ${agent}` : "New conversation…"}</DropdownMenuItem>;
 	if (s.lens === "projects") return <DropdownMenuItem data-lens-action="folder" onClick={() => void pickFolder()}><FolderIcon />{agent ? `Open a folder with ${agent}…` : "Open a folder…"}</DropdownMenuItem>;

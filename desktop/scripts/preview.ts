@@ -18,7 +18,7 @@
 // every call for the page (electron/daemon.ts, the same module as the app), and the page holds no
 // token. The page gets a stand-in for the preload's bridge (src/preview-bridge.ts) that calls the
 // routes below, all under /__pine/.
-import { execFileSync } from "node:child_process";
+import { execFileSync, execFile } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import fs from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
@@ -351,6 +351,12 @@ function previewServer(service: Service, nonce: string): Plugin {
 						connection: (up) => res.write(`event: connection\ndata: ${up}\n\n`),
 					});
 					return;
+				}
+				if (route === "/pick-folder") {
+					if (process.platform !== "darwin") return json(res, 501, { error: "no folder dialog here" });
+					const prompt = (url.searchParams.get("title") ?? "Choose a folder").replace(/[\\"]/g, " ");
+					const folder = await new Promise<string | undefined>((done) => execFile("osascript", ["-e", "activate", "-e", `POSIX path of (choose folder with prompt "${prompt}")`], (failed, out) => done(failed ? undefined : out.trim().replace(/\/$/, "") || undefined)));
+					return json(res, 200, { folder });
 				}
 				if (route.startsWith("/media/")) {
 					const media = await mediaFromDaemon(service, req.method ?? "GET", route.slice("/media".length), url.search);

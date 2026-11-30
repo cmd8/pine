@@ -465,6 +465,8 @@ test("the other lenses: Projects groups conversations by folder and opens one, W
 	await lens("worktrees");
 	await sees(`${LENS_LIST} [data-slot=lens-empty]`);
 	await lensAction("worktree");
+	await sees(`[data-slot=command-item][data-value="${kept}"]`);
+	await page.click("[data-slot=command-item][data-value=pick]");
 	await until(folderAsked, (titles) => titles.length === asked + 2 && /^Choose a repository/.test(titles.at(-1) ?? ""), "the + of Worktrees does not ask for a repository");
 	assert.ok((await api("POST", "/schedules", { name: "lens-check", task: "say hello", every: "6h", agent: "scout" })).ok);
 	await lens("automations");
