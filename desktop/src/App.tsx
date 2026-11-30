@@ -23,7 +23,6 @@ import { bridge } from "./bridge.ts";
 import { CodePanel } from "./CodePanel.tsx";
 import { COMMANDS } from "./commands.ts";
 import { LensAddItems, LensFilters, lensAddAbout, LensList } from "./Lenses.tsx";
-import { LENS_NOUN } from "./lenses.ts";
 import { TabMenu, type TabMenuAction } from "@/components/tab-menu";
 import { contextMenu } from "@/components/page-menu";
 import { Conversation } from "./Conversation.tsx";
@@ -706,7 +705,7 @@ export function Sidebar() {
 						<SidebarMenu>
 							<SidebarMenuItem className="flex items-center gap-1 [-webkit-app-region:no-drag]">
 								<SidebarAdd a={scoped} />
-								<HoverTooltip><TooltipTrigger render={<SidebarMenuButton data-slot="sidebar-search" className="min-w-0" onClick={() => void s.command("palette")} />}><SearchIcon /><span className="min-w-0 flex-1 truncate">Search {LENS_NOUN[s.lens]}</span></TooltipTrigger><TooltipContent>Find a conversation by name or content, or a command, an agent or a settings page<Kbd>{shortcut("⌘K")}</Kbd></TooltipContent></HoverTooltip>
+								<HoverTooltip><TooltipTrigger render={<SidebarMenuButton data-slot="sidebar-search" className="min-w-0" onClick={() => void s.command("palette")} />}><SearchIcon /><span className="min-w-0 flex-1">Search</span><Kbd>{shortcut("⌘K")}</Kbd></TooltipTrigger><TooltipContent>Find a conversation by name or content, or a command, an agent or a settings page</TooltipContent></HoverTooltip>
 							</SidebarMenuItem>
 						</SidebarMenu>
 					</SidebarGroup>

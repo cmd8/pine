@@ -162,7 +162,7 @@ Drag the edge to resize; `⌘B` hides it.
 **Lenses.** The lens bar above the agent switcher picks what the side bar lists. `Agents` is the
 side bar as described here, one agent at a time, and the lens a window starts with. The other
 lenses list across all agents: each has chips under the bar that make its list shorter, and the `+`
-before Search makes a new one of what it lists. Search is named for the lens (Search projects). Events, Settings, the Manual
+before Search makes a new one of what it lists. Search, Events, Settings, the Manual
 and the machine at the foot are the same in every lens. Each window keeps its lens.
 
 | Lens | What it shows | Its chips | Its `+` |
