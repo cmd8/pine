@@ -798,7 +798,7 @@ function AgentPage({ id, back }: { id: string; back: () => void }) {
 }
 
 /**
- * The dialog that makes a new agent, over whatever is in front (`store.newAgent`): the side bar's Agents lens and
+ * The dialog that makes a new agent, over whatever is in front (`store.newAgent`): the side bar's agent switcher and
  * Settings > Agents open it. Once it is made, the agent's conversation opens in a tab: that is where
  * its owner meets it, and the card at its top leads on to its settings.
  */
@@ -853,7 +853,7 @@ function Agents() {
 	// Which agent's page is open is the app's to say: the side bar and an agent's card open one too.
 	const open = s.settingsAgent;
 	const setOpen = (id?: string) => ((s.settingsAgent = id), s.touch());
-	// The dialog that makes one is the app's (App.tsx), the same one the side bar's Agents lens opens.
+	// The dialog that makes one is the app's (App.tsx), the same one the side bar's agent switcher opens.
 	const setAdding = (on: boolean) => ((s.newAgent = on), s.touch());
 	if (open && s.agents.some((a) => a.id === open)) return <AgentPage id={open} back={() => setOpen(undefined)} />;
 	return (
@@ -2819,6 +2819,15 @@ export function Routes({ agent }: { agent?: string }) {
 	);
 }
 
+function SourceDialog({ agent, close }: { agent?: string; close: () => void }) {
+	const types = useLoad(() => api.sourceTypes());
+	return (
+		<Dialog open onOpenChange={(o) => o || close()}>
+			<DialogContent showCloseButton={false} className="sm:max-w-2xl">{types.data ? <NewSource types={types.data} agent={agent} made={() => (close(), changed())} /> : <DialogHeader><DialogTitle>New source</DialogTitle></DialogHeader>}</DialogContent>
+		</Dialog>
+	);
+}
+
 /**
  * The one dialog a route, a schedule or a skill opens in (`openThing`), over whatever is in front: Settings'
  * lists and the side panel's Agent tab open the same one, so a thing is read and changed the same way from
@@ -2829,6 +2838,7 @@ export function ThingDialog() {
 	const close = () => openThing(undefined);
 	if (!thing) return null;
 	if (thing.kind === "extension") return thing.extension ? <ExtensionDialog key={thing.extension.source} x={thing.extension} close={close} /> : <InstallExtensionDialog agent={thing.agent} source={thing.source} close={close} />;
+	if (thing.kind === "source") return <SourceDialog agent={thing.agent} close={close} />;
 	if (thing.kind === "skill") {
 		const x = thing.skill;
 		return <SkillDialog key={x?.dir ?? "new"} draft={x ? { name: x.name, description: x.description, instructions: x.instructions ?? "", agent: x.agent ?? "", was: x } : { name: "", description: "", instructions: "", agent: thing.agent ?? "" }} lockAgent={!!thing.agent} close={close} />;

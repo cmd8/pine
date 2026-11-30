@@ -61,9 +61,10 @@ async function windowsAre(launched: ElectronApplication, expected: number): Prom
 	);
 }
 
-/** An agent's conversation, opened from its line under the agent in the side bar. */
+/** An agent's conversation, opened by picking the agent in the side bar's switcher. */
 const openAgent = async (p: Page, agent: string) => {
-	await p.click(`[data-slot=sidebar] [data-slot=sidebar-agent-conversations][data-agent="${agent}"] [role=option][data-session=main]`);
+	await p.click("[data-slot=sidebar] [data-slot=agent-switcher]");
+	await p.click(`[data-slot=popover-content] [data-slot=agent-option][data-agent="${agent}"]`);
 	await p.locator(`[data-slot=tab][data-active][data-agent="${agent}"]`).waitFor();
 };
 /** What a window shows first: a conversation, or that it has no tab. */

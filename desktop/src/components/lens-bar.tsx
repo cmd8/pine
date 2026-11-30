@@ -1,4 +1,5 @@
 import { BotIcon, ChevronDownIcon, FolderIcon, GitBranchIcon, type LucideIcon, MessageSquareIcon, ZapIcon } from "lucide-react";
+import { cn } from "cn";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
@@ -10,19 +11,23 @@ const LENS_ICON: Record<Lens, LucideIcon> = { all: MessageSquareIcon, projects: 
 
 const EVERY = "";
 
+const ACTIVE = "bg-sidebar-accent text-sidebar-accent-foreground";
+
+const PRESSED = "hover:bg-sidebar-accent hover:text-sidebar-accent-foreground aria-pressed:bg-sidebar-accent aria-pressed:text-sidebar-accent-foreground";
+
 export function LensBar({ lens, onChange }: { lens: Lens; onChange: (lens: Lens) => void }) {
 	const picked = (values: string[]) => {
 		const next = LENSES.find((l) => values.includes(l));
 		if (next) onChange(next);
 	};
 	return (
-		<ToggleGroup data-slot="lens-bar" data-lens={lens} aria-label="What the side bar lists" size="sm" spacing={1} value={[lens]} onValueChange={picked} className="w-full justify-between [-webkit-app-region:no-drag]">
+		<ToggleGroup data-slot="lens-bar" data-lens={lens} aria-label="What the side bar lists" size="sm" spacing={0.5} value={[lens]} onValueChange={picked} className="w-full min-w-0 justify-between [-webkit-app-region:no-drag]">
 			{LENSES.map((l) => {
 				const Icon = LENS_ICON[l];
 				const on = l === lens;
 				return (
 					<HoverTooltip key={l}>
-						<TooltipTrigger render={<ToggleGroupItem value={l} data-lens={l} aria-label={LENS_LABEL[l]} className="min-w-0" />}>
+						<TooltipTrigger render={<ToggleGroupItem value={l} data-lens={l} aria-label={LENS_LABEL[l]} className={cn(on ? "min-w-0 shrink" : "px-0", PRESSED)} />}>
 							<Icon data-icon={on ? "inline-start" : undefined} />
 							{on ? <span className="truncate">{LENS_LABEL[l]}</span> : null}
 						</TooltipTrigger>
@@ -53,7 +58,7 @@ export function LensChips({ scope, chips, pressed, multiple = true, onChange }: 
 		<div data-slot="lens-chips" className="flex flex-wrap gap-1 [-webkit-app-region:no-drag]">
 			{scope ? (
 				<DropdownMenu>
-					<DropdownMenuTrigger render={<Button variant="outline" size="sm" data-slot="lens-scope" data-value={scope.value} aria-label={scope.label} className="max-w-full" />}>
+					<DropdownMenuTrigger render={<Button variant="outline" size="sm" data-slot="lens-scope" data-value={scope.value} aria-label={scope.label} className={cn("max-w-full", chosen && ACTIVE)} />}>
 						<span className="truncate">{chosen?.label ?? scope.every}</span>
 						<ChevronDownIcon data-icon="inline-end" />
 					</DropdownMenuTrigger>
@@ -69,7 +74,7 @@ export function LensChips({ scope, chips, pressed, multiple = true, onChange }: 
 			) : null}
 			{chips.length ? (
 				<ToggleGroup aria-label="Filters" variant="outline" size="sm" spacing={1} multiple={multiple} value={pressed} onValueChange={(values: string[]) => (multiple || values.length ? onChange(values) : undefined)} className="flex-wrap">
-					{chips.map((c) => <ToggleGroupItem key={c.id} value={c.id} data-chip={c.id}>{c.label}</ToggleGroupItem>)}
+					{chips.map((c) => <ToggleGroupItem key={c.id} value={c.id} data-chip={c.id} className={PRESSED}>{c.label}</ToggleGroupItem>)}
 				</ToggleGroup>
 			) : null}
 		</div>

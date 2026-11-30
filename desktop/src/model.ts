@@ -417,8 +417,15 @@ export class Store extends Model {
 	settingsFind?: { find?: string; filter?: string };
 	/** Where the Manual tab stands: a chapter, the section in it to show (its top without one), the row of a table in it; `n` rises with each move. */
 	manualAt: { chapter: string; section?: string; row?: string; n: number } = { chapter: "pine", n: 0 };
-	/** Whether the dialog that makes a new agent is open: over whatever is in front, from the side bar's Agents lens and from Settings > Agents. */
+	/** Whether the dialog that makes a new agent is open: over whatever is in front, from the side bar's agent switcher and from Settings > Agents. */
 	newAgent = false;
+	/**
+	 * The agent whose conversations the side bar shows. It follows the conversation in front (`activate`), and the
+	 * switcher sets it, with that agent's conversation brought to the front (`showAgent`), or on a phone-wide window
+	 * alone (`listAgent`), so that one of its conversations is picked there: until then the side bar shows another
+	 * agent than the conversation in front.
+	 */
+	sidebarAgent?: string;
 	lens: Lens = storedLens(localStorage.getItem("pine.lens"));
 	lensChips = new Set<string>();
 	lensAgent?: string;
@@ -690,7 +697,7 @@ export class Store extends Model {
 
 	/**
 	 * Remove an agent, after asking how: with everything it has, or with its folder kept. The
-	 * settings page and the side bar's Agents lens both come here. Says whether it is gone.
+	 * settings page and the side bar's agent switcher both come here. Says whether it is gone.
 	 */
 	async removeAgent(id: string): Promise<boolean> {
 		const d = await this.attempt(() => api.agentDetail(id));
@@ -712,6 +719,8 @@ export class Store extends Model {
 		this.agents = await this.askAgents().catch(() => this.agents);
 		this.tabs = this.tabs.filter((t) => t.agent !== id || t.kind === "events");
 		if (this.active?.agent === id) this.active = this.tabs[0];
+		// The side bar showed it: it shows the agent of the conversation now in front, else the main agent.
+		if (this.sidebarAgent === id) this.sidebarAgent = this.active?.kind === "chat" ? this.active.agent : this.agents.find((a) => a.main)?.id;
 		if (this.lensAgent === id) this.lensAgent = undefined;
 		this.syncDock();
 		if (!this.tabs.length && this.agents[0]) await this.openTab((this.agents.find((a) => a.main) ?? this.agents[0]).id, "main", false);
@@ -721,7 +730,7 @@ export class Store extends Model {
 	}
 
 	/**
-	 * Give an agent another id (its name on its settings page, or Rename in the side bar's menu of the agent).
+	 * Give an agent another id (its name on its settings page, or Rename in the side bar's agent switcher).
 	 * The daemon moves everything that carries its name; here its tabs, its folded group and what
 	 * is known about its conversations follow it. Says whether it is renamed.
 	 */
@@ -742,7 +751,9 @@ export class Store extends Model {
 		for (const set of [this.pins, this.folded]) for (const key of [...set]) if (moved(key) !== key) set.delete(key), set.add(moved(key));
 		if (typeof bridge.windowLayout !== "function") localStorage.setItem("pine.folded", JSON.stringify([...this.folded]));
 		if (this.settingsAgent === from) this.settingsAgent = to;
+		// Renamed here first, so that the side bar finds the agent it shows under its new name before the daemon's list comes.
 		this.agents = this.agents.map((a) => (a.id === from ? { ...a, id: to } : a));
+		if (this.sidebarAgent === from) this.sidebarAgent = to;
 		if (this.lensAgent === from) this.lensAgent = to;
 		this.saveTabs();
 		this.agents = await this.askAgents().catch(() => this.agents);
@@ -1065,6 +1076,7 @@ export class Store extends Model {
 		this.dock = dock.group();
 		this.focus = undefined;
 		this.chatLast = undefined;
+		this.sidebarAgent = undefined;
 		this.lensAgent = undefined;
 		this.lensRepo = undefined;
 		this.worktrees = new Map();
@@ -1473,7 +1485,7 @@ export class Store extends Model {
 	/**
 	 * What an agent's conversations (all of them, or those named) call for, the weightiest first: one waits for the
 	 * owner (`!`), one is at work, one's last run failed, one has something new. The one rule for a row, a group, the
-	 * agent's line in the side bar.
+	 * agent switcher and the lines under it.
 	 */
 	standing(agent: string, sessions?: string[]): Standing | undefined {
 		const tabs = this.tabs.filter((t) => t.kind === "chat" && t.agent === agent && (!sessions || sessions.includes(t.session)));
@@ -1507,6 +1519,24 @@ export class Store extends Model {
 		}
 		const holder = most?.standing === "waits" ? undefined : this.tabs.find((t) => t.kind === "chat" && t.agent !== agent && this.approvalOf(t, agent));
 		return holder ? { agent: holder.agent, session: holder.session, standing: "waits" } : most;
+	}
+
+	/** The agent the side bar shows: the one it was set to while it is there, else the agent of the conversation in front, else the main agent. */
+	get scopedAgent(): AgentInfo | undefined {
+		return (this.sidebarAgent ? this.agent(this.sidebarAgent) : undefined) ?? (this.active?.kind === "chat" ? this.agent(this.active.agent) : undefined) ?? this.agents.find((a) => a.main) ?? this.agents[0];
+	}
+
+	/** The side bar lists that agent's conversations, and nothing else changes: the conversation in front stays. */
+	listAgent(id: string): void {
+		this.sidebarAgent = id;
+		this.touch();
+	}
+
+	/** The switcher's pick: the side bar shows that agent, with the conversation of its used last in front (its main one when none was). */
+	async showAgent(id: string, session?: string): Promise<void> {
+		this.listAgent(id);
+		const last = (this.conversations.get(id) ?? []).filter((c) => c.tasks && !c.session.endsWith("~u")).sort((x, y) => y.last - x.last)[0];
+		await this.openTab(id, session ?? last?.session ?? "main");
 	}
 
 	setLens(lens: Lens): void {
@@ -1972,7 +2002,7 @@ export class Store extends Model {
 		if (!tab) return;
 		this.active = tab;
 		tab.unread = false;
-		if (tab.kind === "chat") ((this.chatLast = tab), this.ended.delete(`${tab.agent}:${tab.session}`));
+		if (tab.kind === "chat") ((this.chatLast = tab), (this.sidebarAgent = tab.agent), this.ended.delete(`${tab.agent}:${tab.session}`));
 		this.placeNoModelNotice(tab);
 		this.place(tab);
 		this.dock = dock.setFront(this.dock, tab.item);

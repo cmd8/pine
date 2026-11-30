@@ -12,7 +12,7 @@ export const LENS_ABOUT: Record<Lens, string> = {
 	all: "Every conversation of every agent, by time",
 	projects: "Conversations by folder, with each repository's worktrees",
 	worktrees: "Every worktree by state: working, ready to merge, stale",
-	agents: "Every agent with its conversations and groups",
+	agents: "One agent, picked in the switcher, with its conversations and groups",
 	automations: "Sources, schedules and routes, and the conversations they wake",
 };
 
