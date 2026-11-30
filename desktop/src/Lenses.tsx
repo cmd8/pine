@@ -5,7 +5,9 @@ import { cn } from "cn";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
-import { SidebarGroup, SidebarGroupLabel, SidebarMenu, SidebarMenuBadge, SidebarMenuButton, SidebarMenuItem } from "@/components/ui/sidebar";
+import { SidebarGroup, SidebarGroupLabel, SidebarMenu, SidebarMenuAction, SidebarMenuBadge, SidebarMenuButton, SidebarMenuItem } from "@/components/ui/sidebar";
+import { TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { HoverTooltip } from "@/components/hover-tooltip";
 import { LensChips, type LensScope } from "@/components/lens-bar";
 import { contextMenu } from "@/components/page-menu";
 import { StatusMark } from "@/components/status-mark";
@@ -125,6 +127,10 @@ function ProjectGroup({ project }: { project: Project }) {
 	const within = tilde(project.folder).slice(0, -name.length).replace(/\/+$/, "");
 	const pinned = s.lensPins.has(projectPin(project.folder));
 	const Icon = pinned ? StarIcon : open ? FolderOpenIcon : FolderClosedIcon;
+	const inWorktree = async () => {
+		const worktree = await s.pick({ title: `Name of the new worktree in ${name}`, items: [], free: true, placeholder: "A short name, such as dark-mode" });
+		if (worktree?.trim()) await s.openFolder(project.folder, s.lensAgent, worktree.trim());
+	};
 	return (
 		<div data-slot="project" data-folder={project.folder} data-state={open ? "open" : "closed"} data-pinned={pinned || undefined} className="flex flex-col gap-1">
 			<Collapsible open={open} onOpenChange={() => s.toggleFold(key)}>
@@ -135,6 +141,7 @@ function ProjectGroup({ project }: { project: Project }) {
 							<span data-slot="project-name" className="truncate">{name}</span>
 							<span className="min-w-0 flex-1 truncate text-muted-foreground">{within}</span>
 						</CollapsibleTrigger>
+						<HoverTooltip><TooltipTrigger render={<SidebarMenuAction showOnHover data-project-action="worktree" onClick={() => void inWorktree()} aria-label={`New worktree in ${name}`} />}><PlusIcon /></TooltipTrigger><TooltipContent>{`New worktree in ${name}`}</TooltipContent></HoverTooltip>
 					</SidebarMenuItem>
 				</SidebarMenu>
 				<CollapsibleContent>
@@ -164,31 +171,6 @@ function ProjectsLens({ entries }: { entries: Entry[] }) {
 	);
 }
 
-function WorktreesLens({ entries }: { entries: Entry[] }) {
-	const s = store;
-	const all = worktreeGroups(entries);
-	const repo = s.lensRepo;
-	const shown = all.filter((group) => !repo || group.repo === repo);
-	const repos = [...new Set(shown.map((group) => group.repo))];
-	return (
-		<>
-			{shown.length ? null : <LensEmpty title="No worktrees">Start a conversation in a worktree, and it shows here.</LensEmpty>}
-			{repos.map((dir) => {
-				const rows = pinnedFirst(shown.filter((group) => group.repo === dir), (group) => worktreePin(group.path));
-				return (
-					<LensSection key={dir} name={dir} label={baseName(dir)} count={rows.length}>
-						{rows.map((group) => (
-							<div key={group.path} className="flex flex-col gap-1">
-								<WorktreeLine group={group} />
-								<EntryRows label={`Conversations in the worktree ${group.branch}`} entries={group.entries} inset={1} />
-							</div>
-						))}
-					</LensSection>
-				);
-			})}
-		</>
-	);
-}
 
 const SOURCE_ICON: Record<string, LucideIcon> = { telegram: SendIcon, slack: SendIcon, matrix: SendIcon, discord: SendIcon, zulip: SendIcon, mail: MailIcon, smtp: MailIcon, feed: RssIcon, folder: FolderIcon, ftp: FolderIcon };
 
@@ -268,14 +250,12 @@ export function lensAddAbout(): string {
 	const s = store;
 	if (s.lens === "all") return s.lensAgent ? `New conversation with ${s.lensAgent}` : "New conversation with an agent you pick";
 	if (s.lens === "projects") return s.lensAgent ? `Open a folder with ${s.lensAgent}` : "Open a folder";
-	if (s.lens === "worktrees") return s.lensRepo ? `New conversation in a worktree of ${tilde(s.lensRepo)}` : "New conversation in a worktree";
 	return "New source, schedule or route";
 }
 
 export function LensAddItems() {
 	const s = store;
 	const agent = s.lensAgent;
-	const repo = s.lensRepo;
 	const converse = async () => {
 		const picked = await s.whichAgent("New conversation with", agent);
 		if (picked) await s.newConversation(picked);
@@ -284,18 +264,8 @@ export function LensAddItems() {
 		const dir = await s.chooseFolder(agent ? `Choose a folder for a conversation with ${agent}` : "Choose a folder for a conversation");
 		if (dir) await s.openFolder(dir, agent);
 	};
-	const inWorktree = async () => {
-		const known = projects(lensEntries()).map((p) => p.folder);
-		const items = [...known.map((folder) => ({ value: folder, label: baseName(folder), about: tilde(folder) })), { value: "pick", label: "Choose a folder…", about: s.remote ? `any folder on ${s.remote}` : "any of your folders" }];
-		const chosen = repo ?? (known.length ? await s.pick({ title: "Repository for a new conversation in a worktree", items }) : "pick");
-		const dir = chosen === "pick" ? await s.chooseFolder("Choose a repository for a new conversation in a worktree") : chosen;
-		if (!dir) return;
-		const name = await s.pick({ title: `Name of the new worktree of ${baseName(dir)}`, items: [], free: true, placeholder: "A short name, such as dark-mode" });
-		if (name?.trim()) await s.openFolder(dir, undefined, name.trim());
-	};
 	if (s.lens === "all") return <DropdownMenuItem data-lens-action="conversation" onClick={() => void converse()}><PlusIcon />{agent ? `New conversation with ${agent}` : "New conversation…"}</DropdownMenuItem>;
 	if (s.lens === "projects") return <DropdownMenuItem data-lens-action="folder" onClick={() => void pickFolder()}><FolderIcon />{agent ? `Open a folder with ${agent}…` : "Open a folder…"}</DropdownMenuItem>;
-	if (s.lens === "worktrees") return <DropdownMenuItem data-lens-action="worktree" onClick={() => void inWorktree()}><GitBranchIcon />{repo ? `New conversation in a worktree of ${tilde(repo)}` : "New conversation in a worktree…"}</DropdownMenuItem>;
 	return (
 		<>
 			<DropdownMenuItem data-lens-action="source" onClick={() => openThing({ kind: "source" })}><RadarIcon />New source…</DropdownMenuItem>
@@ -314,10 +284,6 @@ export function LensFilters() {
 	const agents: LensScope = { every: "All agents", label: "Show one agent's conversations", value: s.lensAgent, options: s.agents.map((a) => ({ value: a.id, label: a.id })), onChange: (id) => s.filterLensAgent(id) };
 	if (s.lens === "all") return <LensChips scope={agents} chips={[{ id: "unread", label: "Unread" }, { id: "working", label: "Working" }, { id: "pinned", label: "Pinned" }]} pressed={pressed} onChange={toggled(["unread", "working", "pinned"])} />;
 	if (s.lens === "projects") return <LensChips scope={agents} chips={[{ id: "worktree", label: "Has worktree" }]} pressed={pressed} onChange={toggled(["worktree"])} />;
-	if (s.lens === "worktrees") {
-		const repos = [...new Set([...s.conversations.values()].flatMap((list) => list.flatMap((c) => (c.worktree ? [c.worktree.repo] : []))))];
-		return <LensChips scope={{ every: "All repos", label: "Show one repository's worktrees", value: s.lensRepo, options: repos.map((repo) => ({ value: repo, label: tilde(repo) })), onChange: (repo) => s.filterLensRepo(repo) }} chips={[]} pressed={[]} onChange={() => undefined} />;
-	}
 	if (s.lens === "automations") {
 		const kind = AUTOMATION_KINDS.find((k) => s.lensChips.has(k));
 		return <LensChips multiple={false} chips={[{ id: "everything", label: "All" }, { id: "sources", label: "Sources" }, { id: "schedules", label: "Schedules" }, { id: "routes", label: "Routes" }]} pressed={[kind ?? "everything"]} onChange={(values) => s.pickLensChip(AUTOMATION_KINDS, AUTOMATION_KINDS.find((k) => values.includes(k)))} />;
@@ -331,6 +297,5 @@ export function LensList() {
 	const entries = lensEntries();
 	if (s.lens === "all") return <AllLens entries={entries} />;
 	if (s.lens === "projects") return <ProjectsLens entries={entries} />;
-	if (s.lens === "worktrees") return <WorktreesLens entries={entries} />;
 	return <AutomationsLens entries={entries} />;
 }

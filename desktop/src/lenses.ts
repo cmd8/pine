@@ -1,19 +1,18 @@
 import type { Conversation } from "./api.ts";
 
-export type Lens = "agents" | "all" | "projects" | "worktrees" | "automations";
+export type Lens = "agents" | "all" | "projects" | "automations";
 
-export const LENSES: Lens[] = ["agents", "all", "projects", "worktrees", "automations"];
+export const LENSES: Lens[] = ["agents", "all", "projects", "automations"];
 
 export const DEFAULT_LENS: Lens = "agents";
 
-export const LENS_LABEL: Record<Lens, string> = { all: "All", projects: "Projects", worktrees: "Worktrees", agents: "Agents", automations: "Automations" };
+export const LENS_LABEL: Record<Lens, string> = { all: "All", projects: "Projects", agents: "Agents", automations: "Automations" };
 
-export const LENS_NOUN: Record<Lens, string> = { agents: "conversations", all: "conversations", projects: "projects", worktrees: "worktrees", automations: "automations" };
+export const LENS_NOUN: Record<Lens, string> = { agents: "conversations", all: "conversations", projects: "projects", automations: "automations" };
 
 export const LENS_ABOUT: Record<Lens, string> = {
 	all: "Every conversation of every agent, by time",
 	projects: "Conversations by folder, with each repository's worktrees",
-	worktrees: "Every worktree by state: working, ready to merge, stale",
 	agents: "One agent, picked in the switcher, with its conversations and groups",
 	automations: "Sources, schedules and routes, and the conversations they wake",
 };

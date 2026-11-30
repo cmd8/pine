@@ -429,7 +429,6 @@ export class Store extends Model {
 	lens: Lens = storedLens(localStorage.getItem("pine.lens"));
 	lensChips = new Set<string>();
 	lensAgent?: string;
-	lensRepo?: string;
 	worktrees = new Map<string, WorktreeInfo>();
 	private worktreesLoading = false;
 	/** Conversations in which an agent is at work right now, whether a tab shows them or not: "agent:session". */
@@ -1081,7 +1080,6 @@ export class Store extends Model {
 		this.chatLast = undefined;
 		this.sidebarAgent = undefined;
 		this.lensAgent = undefined;
-		this.lensRepo = undefined;
 		this.worktrees = new Map();
 		this.conversations = new Map();
 		// What was typed in that pine's tabs was for its conversations: another pine's of the same name never gets it.
@@ -1585,13 +1583,8 @@ export class Store extends Model {
 		this.touch();
 	}
 
-	filterLensRepo(repo: string | undefined): void {
-		this.lensRepo = repo;
-		this.touch();
-	}
-
 	async refreshWorktrees(): Promise<void> {
-		if (this.worktreesLoading || (this.lens !== "worktrees" && this.lens !== "projects")) return;
+		if (this.worktreesLoading || this.lens !== "projects") return;
 		this.worktreesLoading = true;
 		try {
 			const holders = new Map<string, { agent: string; session: string }>();

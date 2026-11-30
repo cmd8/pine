@@ -44,7 +44,7 @@ test("manual: questions in an agent's own words find the part of pine's manual t
 		["how do I see which of my other agents needs me or failed while the side bar shows one agent", /^desktop#the-window/],
 		["I have fifty agents, how do I find one in the switcher", /^desktop#(the-window|in-the-agent-switcher)/],
 		["show all conversations of all agents in one list sorted by time in the app", /^desktop#(the-window|lens)/],
-		["where in the app's side bar do I see every worktree and which is ready to merge", /^desktop#(the-window|lens)/],
+		["where in the app's side bar do I see the worktrees of a project", /^desktop#(the-window|lens)/],
 		["group the side bar's conversations by project folder", /^desktop#(the-window|lens)/],
 		["add a schedule or a source from the app's side bar without opening Settings", /^desktop#(the-window|lens)/],
 		["where in the app do I see the schedules and routes one agent made for itself", /^desktop#settings/],

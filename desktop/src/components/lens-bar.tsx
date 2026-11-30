@@ -1,4 +1,4 @@
-import { BotIcon, ChevronDownIcon, FolderIcon, GitBranchIcon, type LucideIcon, MessageSquareIcon, ZapIcon } from "lucide-react";
+import { BotIcon, ChevronDownIcon, FolderIcon, type LucideIcon, MessageSquareIcon, ZapIcon } from "lucide-react";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -8,7 +8,7 @@ import { TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { HoverTooltip } from "@/components/hover-tooltip";
 import { type Lens, LENS_ABOUT, LENS_LABEL, LENSES } from "../lenses.ts";
 
-const LENS_ICON: Record<Lens, LucideIcon> = { all: MessageSquareIcon, projects: FolderIcon, worktrees: GitBranchIcon, agents: BotIcon, automations: ZapIcon };
+const LENS_ICON: Record<Lens, LucideIcon> = { all: MessageSquareIcon, projects: FolderIcon, agents: BotIcon, automations: ZapIcon };
 
 const EVERY = "";
 
@@ -22,13 +22,13 @@ export function LensBar({ lens, onChange }: { lens: Lens; onChange: (lens: Lens)
 		if (next) onChange(next);
 	};
 	return (
-		<Tabs data-slot="lens-bar" data-lens={lens} value={lens} onValueChange={picked} className="min-w-0 [-webkit-app-region:no-drag]">
+		<Tabs data-slot="lens-bar" data-lens={lens} value={lens} onValueChange={picked} className="min-w-0 flex-1 [-webkit-app-region:no-drag]">
 			<TabsList aria-label="What the side bar lists" className="w-full">
 				{LENSES.map((l) => {
 					const Icon = LENS_ICON[l];
 					return (
 						<HoverTooltip key={l}>
-							<TooltipTrigger render={<TabsTrigger value={l} data-lens={l} aria-label={LENS_LABEL[l]} />}><Icon /></TooltipTrigger>
+							<TooltipTrigger render={<TabsTrigger value={l} data-lens={l} aria-label={LENS_LABEL[l]} className="min-w-0 px-0" />}><Icon /></TooltipTrigger>
 							<TooltipContent>{`${LENS_LABEL[l]}: ${LENS_ABOUT[l]}`}</TooltipContent>
 						</HoverTooltip>
 					);

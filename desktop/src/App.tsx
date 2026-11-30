@@ -692,12 +692,12 @@ export function Sidebar() {
 	// the page (`offcanvas` on a phone-wide window), opened by the same button and key.
 	return (
 		<SidebarRoot collapsible={isMobile ? "offcanvas" : "none"} className="w-full min-w-0 bg-transparent text-sm [-webkit-app-region:drag]">
-			<SidebarHeader className="h-11 flex-none flex-row items-center justify-end gap-0.5 py-0 pr-2 pl-window-buttons [-webkit-app-region:drag]">
-				<HoverTooltip><TooltipTrigger render={<SidebarTrigger size="icon" className="[-webkit-app-region:no-drag]" aria-label="Hide the sidebar" />} /><TooltipContent>Hide the sidebar<Kbd>{shortcut("⌘B")}</Kbd></TooltipContent></HoverTooltip>
+			<SidebarHeader className="h-11 flex-none flex-row items-center gap-1 py-0 pr-2 pl-window-buttons [-webkit-app-region:drag]">
+				<HoverTooltip><TooltipTrigger render={<SidebarTrigger size="icon" className="ml-1.5 flex-none [-webkit-app-region:no-drag]" aria-label="Hide the sidebar" />} /><TooltipContent>Hide the sidebar<Kbd>{shortcut("⌘B")}</Kbd></TooltipContent></HoverTooltip>
+				<LensBar lens={s.lens} onChange={(lens) => s.setLens(lens)} />
 			</SidebarHeader>
 			{/* Which agent the side bar shows, and the way to another: above what scrolls, as shadcn's sidebar switches teams. */}
 			<SidebarHeader className="pt-0">
-				<LensBar lens={s.lens} onChange={(lens) => s.setLens(lens)} />
 				{s.lens !== "agents" ? <LensFilters /> : scoped ? <SidebarAgent key={scoped.id} a={scoped} /> : <SidebarMenu><SidebarMenuItem><RowSkeleton width="50%" className="h-12" /></SidebarMenuItem></SidebarMenu>}
 			</SidebarHeader>
 			<SidebarContent>

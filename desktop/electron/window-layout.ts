@@ -160,7 +160,7 @@ function cleanFolded(raw: unknown): string[] {
 	return [...new Set(raw.filter((v): v is string => typeof v === "string" && v.length > 0 && v.length <= 200))].slice(0, 200);
 }
 
-const LENSES = new Set(["all", "projects", "worktrees", "agents", "automations"]);
+const LENSES = new Set(["all", "projects", "agents", "automations"]);
 
 /** Sanitizes a `WindowLayout` from disk or IPC. */
 export function cleanWindowLayout(raw: unknown): WindowLayout | undefined {

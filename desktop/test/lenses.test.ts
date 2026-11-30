@@ -10,9 +10,10 @@ const said = (agent: string, session: string, hoursAgo: number, more: Partial<Co
 const tree = (name: string, repo: string) => ({ branch: `pine/${name}`, base: "main", path: `${repo}/.pine/worktrees/${name}`, repo });
 const keys = (entries: Entry[]) => entries.map((e) => `${e.agent}:${e.c.session}`);
 
-test("a lens is one of the five names and nothing else", () => {
-	assert.equal(isLens("worktrees"), true);
-	assert.equal(isLens("Worktrees"), false);
+test("a lens is one of the four names and nothing else", () => {
+	assert.equal(isLens("projects"), true);
+	assert.equal(isLens("worktrees"), false);
+	assert.equal(isLens("Projects"), false);
 	assert.equal(isLens(null), false);
 	assert.equal(isLens(undefined), false);
 });
@@ -41,7 +42,7 @@ test("the Projects lens groups by folder across agents, a worktree under its rep
 	assert.deepEqual(pine.worktrees.map((w) => [w.branch, keys(w.entries)]), [["pine/proto", ["scout:proto"]]]);
 });
 
-test("the Worktrees lens has one line per worktree, with every conversation that works in it", () => {
+test("a worktree has one line, with every conversation that works in it", () => {
 	const groups = worktreeGroups([said("main", "a", 5, { worktree: tree("x", "/r") }), said("scout", "b", 1, { worktree: tree("x", "/r") }), said("main", "c", 2, { worktree: tree("y", "/r") }), said("main", "plain", 0)]);
 	assert.deepEqual(groups.map((g) => [g.branch, keys(g.entries)]), [["pine/x", ["scout:b", "main:a"]], ["pine/y", ["main:c"]]]);
 });

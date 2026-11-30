@@ -32,8 +32,8 @@ const meta = {
 	parameters: { layout: "padded" },
 	// What a story sets on the store is put back after it: the next story starts from the store as it was.
 	beforeEach: () => {
-		const { local, service, prefs, connected, agents, conversations, groups, busy, folded, titled, openHosts, sidebar, sidebarAgent, lens, lensChips, lensAgent, lensRepo, worktrees } = store;
-		return () => void Object.assign(store, { local, service, prefs, connected, agents, conversations, groups, busy, folded, titled, openHosts, sidebar, sidebarAgent, lens, lensChips, lensAgent, lensRepo, worktrees });
+		const { local, service, prefs, connected, agents, conversations, groups, busy, folded, titled, openHosts, sidebar, sidebarAgent, lens, lensChips, lensAgent, worktrees } = store;
+		return () => void Object.assign(store, { local, service, prefs, connected, agents, conversations, groups, busy, folded, titled, openHosts, sidebar, sidebarAgent, lens, lensChips, lensAgent, worktrees });
 	},
 	// Opened, so that the snapshot shows the list of machines.
 	play: async ({ canvas, userEvent }) => await userEvent.click(canvas.getByRole("button", { name: /The pine this app uses/ })),
@@ -218,7 +218,6 @@ function Side({ conversations, working = [], shown = "main", lens = "agents", ch
 	store.lens = lens;
 	store.lensChips = new Set(chips);
 	store.lensAgent = undefined;
-	store.lensRepo = undefined;
 	store.worktrees = new Map([stands("lens-proto", "/home/me/dev/pine", { ahead: 3, dirty: 2 }), stands("mv3-perms", "/home/me/dev/zen-ext", { ahead: 5 })]);
 	return (
 		<SidebarProvider className="h-140 min-h-0 w-72 rounded-lg border bg-sidebar">
@@ -327,25 +326,6 @@ export const LensProjectsActionsOpen: Story = {
 	play: async ({ userEvent }) => {
 		await userEvent.click(await within(document.body).findByRole("button", { name: /^Projects: open a folder/ }));
 		await waitFor(() => expect(document.querySelectorAll("[data-lens-action=folder]")).toHaveLength(1));
-	},
-};
-
-export const LensWorktrees: Story = {
-	...side,
-	render: () => <Side lens="worktrees" conversations={MANY} />,
-	play: async () => {
-		await waitFor(() => expect(document.querySelector("[data-slot=lens-section][data-section='/home/me/dev/pine'] [data-worktree='pine/lens-proto']")).not.toBeNull());
-		await expect(document.querySelector("[data-slot=lens-section][data-section='/home/me/dev/zen-ext'] [data-worktree='pine/mv3-perms']")).not.toBeNull();
-		await expect(document.querySelector("[data-slot=lens-section] [data-worktree='pine/tauri-spike']")).not.toBeNull();
-	},
-};
-
-export const LensWorktreesEmpty: Story = {
-	...side,
-	render: () => <Side lens="worktrees" conversations={{ main: [said("main", 2)] }} />,
-	play: async () => {
-		await waitFor(() => expect(document.querySelector("[data-slot=lens-empty]")).not.toBeNull());
-		await expect(document.querySelector("[data-actions=lens]")).not.toBeNull();
 	},
 };
 

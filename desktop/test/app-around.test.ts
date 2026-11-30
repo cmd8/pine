@@ -406,6 +406,18 @@ test("the lens bar leaves the agent's side bar as it is and adds the All lens: e
 	await showAgent("main");
 	await sees(`${LENS_BAR}[data-lens=agents] [data-lens=agents][aria-selected=true]`);
 	await sees("[data-slot=sidebar] [data-actions=conversations]");
+	const shown = (label: string) => page.getByLabel(label, { exact: true }).locator("visible=true");
+	const place = async (label: string) => {
+		const box = await shown(label).boundingBox();
+		return box ? [Math.round(box.x), Math.round(box.y)] : undefined;
+	};
+	const hide = await place("Hide the sidebar");
+	assert.ok(hide);
+	await shown("Hide the sidebar").click();
+	await shown("Show the sidebar").waitFor();
+	assert.deepEqual(await place("Show the sidebar"), hide);
+	await shown("Show the sidebar").click();
+	await sees(`${LENS_BAR}[data-lens=agents]`);
 	assert.ok((await api("POST", "/agents/scout/prompt", { prompt: mockMsg([{ text: "quiet answer" }], "QUIET "), session: "hushed" })).ok);
 	await sees(`[data-slot=sidebar] [data-agent-activity] [data-activity=scout][data-standing=unread]`);
 	await lens("all");
@@ -437,7 +449,7 @@ test("the lens bar leaves the agent's side bar as it is and adds the All lens: e
 	await showAgent("main");
 });
 
-test("the other lenses: Projects groups conversations by folder and opens one, Worktrees says there are none and starts one, Automations lists what runs by itself and adds to it", async () => {
+test("the other lenses: Projects groups conversations by folder, opens one and starts a worktree in one, Automations lists what runs by itself and adds to it", async () => {
 	await showAgent("main");
 	const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "pine-lens-")));
 	assert.ok((await api("POST", "/agents/scout/prompt", { prompt: "work in a folder", session: "in-folder" })).ok);
@@ -462,12 +474,11 @@ test("the other lenses: Projects groups conversations by folder and opens one, W
 	const asked = (await folderAsked()).length;
 	await lensAction("folder");
 	await until(folderAsked, (titles) => titles.length === asked + 1 && /^Choose a folder for a conversation/.test(titles.at(-1) ?? ""), "the + of Projects does not ask for a folder");
-	await lens("worktrees");
-	await sees(`${LENS_LIST} [data-slot=lens-empty]`);
-	await lensAction("worktree");
-	await sees(`[data-slot=command-item][data-value="${kept}"]`);
-	await page.click("[data-slot=command-item][data-value=pick]");
-	await until(folderAsked, (titles) => titles.length === asked + 2 && /^Choose a repository/.test(titles.at(-1) ?? ""), "the + of Worktrees does not ask for a repository");
+	await page.hover(`${project} [data-slot=collapsible-trigger]`);
+	await page.click(`${project} [data-project-action=worktree]`);
+	await sees("[data-slot=command-input]");
+	await page.keyboard.press("Escape");
+	await page.waitForSelector("[data-slot=command-input]", { state: "detached" });
 	assert.ok((await api("POST", "/schedules", { name: "lens-check", task: "say hello", every: "6h", agent: "scout" })).ok);
 	await lens("automations");
 	await sees(`${LENS_LIST} [data-slot=lens-section][data-section=schedules] [data-automation=schedule][data-name=lens-check]`);
@@ -916,19 +927,14 @@ test("a conversation moves into a worktree of its folder: the chip names the bra
 	await page.click(range("changes"));
 	await sees(`${panel} [data-slot=changes-head][data-range=changes][data-ahead='1']`);
 	await shot("16-worktree");
-	await lens("worktrees");
-	const listed = `${LENS_LIST} [data-slot=lens-section]`;
-	await sees(`${listed} [data-slot=worktree-line][data-worktree="${branch}"]`);
-	await sees(`${listed} [data-slot=sidebar-menu-item][data-agent=main][data-worktree="${branch}"]`);
-	await shot("16-lens-worktrees");
-	await page.click(`${listed} [data-slot=worktree-line][data-worktree="${branch}"] [data-slot=sidebar-menu-button]`);
-	await sees("[data-slot=command-item][data-value=merge]");
-	await page.keyboard.press("Escape");
-	await page.waitForSelector("[data-slot=command-item][data-value=merge]", { state: "detached" });
 	await lens("projects");
 	const project = `${LENS_LIST} [data-slot=project][data-folder="${folder}"]`;
 	await sees(`${project} [data-slot=worktree-line][data-worktree="${branch}"]`);
 	await sees(`${project} [data-slot=sidebar-menu-item][data-agent=main][data-worktree="${branch}"]`);
+	await page.click(`${project} [data-slot=worktree-line][data-worktree="${branch}"] [data-slot=sidebar-menu-button]`);
+	await sees("[data-slot=command-item][data-value=merge]");
+	await page.keyboard.press("Escape");
+	await page.waitForSelector("[data-slot=command-item][data-value=merge]", { state: "detached" });
 	await page.click(chip("worktree"));
 	await until(() => page.locator(`${LENS_LIST} [data-slot=project]`).count(), (n) => n === 1, "Has worktree does not leave the one project with a worktree");
 	await shot("16-lens-projects");
