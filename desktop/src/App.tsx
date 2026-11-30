@@ -1,7 +1,7 @@
 // The window: the list of agents and conversations at the side, the tabs along the top, one
 // conversation in the middle with its panel, and whatever lies over them for a moment (a list
 // to pick from, a question, the palette).
-import { ArrowUpIcon, AudioLinesIcon, BookOpenIcon, DownloadIcon, HourglassIcon, RotateCwIcon, CheckIcon, RadarIcon, ChevronDownIcon, ChevronLeftIcon, ChevronsUpDownIcon, LaptopIcon, ServerIcon, ExternalLinkIcon, FolderClosedIcon, FolderIcon, FolderOpenIcon, FolderPlusIcon, GitBranchIcon, ListIcon, MenuIcon, MessageSquareIcon, PaletteIcon, PanelRightIcon, PencilLineIcon, PlusIcon, SearchIcon, SettingsIcon, StarIcon, TerminalSquareIcon, Trash2Icon, TriangleAlertIcon, UnplugIcon, XIcon } from "lucide-react";
+import { ArrowUpIcon, AudioLinesIcon, BookOpenIcon, BotIcon, ChevronRightIcon, ClockIcon, type LucideIcon, MailIcon, MoreHorizontalIcon, RssIcon, SendIcon, WaypointsIcon, DownloadIcon, HourglassIcon, RotateCwIcon, CheckIcon, RadarIcon, ChevronDownIcon, ChevronLeftIcon, ChevronsUpDownIcon, LaptopIcon, ServerIcon, ExternalLinkIcon, FolderClosedIcon, FolderIcon, FolderOpenIcon, FolderPlusIcon, GitBranchIcon, ListIcon, MenuIcon, MessageSquareIcon, PaletteIcon, PanelRightIcon, PencilLineIcon, PlusIcon, SearchIcon, SettingsIcon, StarIcon, TerminalSquareIcon, Trash2Icon, TriangleAlertIcon, UnplugIcon, XIcon } from "lucide-react";
 import { useMediaQuery } from "usehooks-ts";
 import { Toggle } from "@/components/ui/toggle";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -18,7 +18,11 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Combobox, ComboboxContent, ComboboxEmpty, ComboboxInput, ComboboxItem, ComboboxList } from "@/components/ui/combobox";
 import { Combobox as ComboboxPrimitive } from "@base-ui/react/combobox";
-import { type AgentInfo, api, type Conversation as Conv } from "./api.ts";
+import { type AgentInfo, api, type Conversation as Conv, type SourceInfo } from "./api.ts";
+import { DAY_LABEL, type Entry, entryKey, type Project, projects, type Target, timeline, woken, WORKTREE_STATE_LABEL, WORKTREE_STATES, type WorktreeGroup, worktreeGroups, type WorktreeState, worktreeState } from "./lenses.ts";
+import { goTo, LISTS, openThing, routeSaid, subscriber, whenShort } from "./things.ts";
+import { useLoad } from "./use-load.ts";
+import { STANDING_WORD } from "./standing.ts";
 import { bridge } from "./bridge.ts";
 import { CodePanel } from "./CodePanel.tsx";
 import { COMMANDS } from "./commands.ts";
@@ -37,7 +41,7 @@ import { Palette } from "./Palette.tsx";
 import { PairConfirm } from "./Pairing.tsx";
 import { PickDialog } from "./PickDialog.tsx";
 import { PublishDialog } from "./PublishDialog.tsx";
-import { ago, newApp, shortcut, until } from "./text.ts";
+import { ago, newApp, oneLine, plural, shortcut, tilde, until } from "./text.ts";
 import { Listbox, ListboxItem } from "@ui-sdk/react/listbox";
 import { LISTBOX, onPick } from "./lists.tsx";
 import { Logo } from "@/components/logo";
@@ -45,15 +49,13 @@ import { HoverTooltip } from "@/components/hover-tooltip";
 import { TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { AgentAvatar } from "@/components/agent-avatar";
 import { AgentColorPicker, AgentNameInput } from "@/components/agent-identity";
-import { AgentSwitcher, byStanding } from "@/components/agent-switcher";
-import { AgentActivity } from "@/components/agent-activity";
-import { CommandGroup, CommandItem } from "@/components/ui/command";
+import { LensBar, LensChips, type LensScope } from "@/components/lens-bar";
 import { StatusMark } from "@/components/status-mark";
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { Kbd } from "@/components/ui/kbd";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Card, CardContent, CardFooter, CardHeader } from "@/components/ui/card";
-import { Sidebar as SidebarRoot, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupAction, SidebarGroupLabel, SidebarHeader, SidebarMenu, SidebarMenuAction, SidebarMenuBadge, SidebarMenuButton, SidebarMenuItem, SidebarProvider, SidebarTrigger, useSidebar } from "@/components/ui/sidebar";
+import { Sidebar as SidebarRoot, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupLabel, SidebarHeader, SidebarMenu, SidebarMenuAction, SidebarMenuBadge, SidebarMenuButton, SidebarMenuItem, SidebarProvider, SidebarTrigger, useSidebar } from "@/components/ui/sidebar";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { Pulse } from "@/components/pulse";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -257,9 +259,9 @@ export function Gate() {
 }
 
 // ---- the side ----------------------------------------------------------------------------------------
-// The side bar shows one agent at a time, the agent of the conversation in front (`store.scopedAgent`): at its
-// top the switcher, with who it is, the way to another agent and what this one can do (so it is never a question
-// whom a new conversation or a folder is for), then its groups of conversations, then its other conversations.
+// The side bar shows every agent's conversations through a lens (`store.lens`): the lens bar at its top says how the
+// list is sorted and grouped (by time, by folder, by worktree, by agent, by what runs by itself), the chips under it
+// make the list shorter.
 
 /** How far a conversation's row stands in: a branch one step under the one it was made from (its icon under that one's title), four steps at most. */
 const INDENT = ["pl-2", "pl-8", "pl-14", "pl-20", "pl-26"];
@@ -346,7 +348,7 @@ function Title({ agent, session }: { agent: string; session: string }) {
 	return s.titleKnown(agent, session) ? <>{s.titleOf(agent, session)}</> : <Skeleton data-slot="title-skeleton" className="inline-block h-3 w-24 align-middle" />;
 }
 
-type ConversationRowProps = { skeleton?: false; agent: string; c: Conv; depth?: number; inset?: number } | { skeleton: true; agent?: string; c?: Conv; depth?: number; inset?: number };
+type ConversationRowProps = { skeleton?: false; agent: string; c: Conv; depth?: number; inset?: number; across?: boolean } | { skeleton: true; agent?: string; c?: Conv; depth?: number; inset?: number; across?: boolean };
 
 /**
  * A side-bar row's shape while it loads: an icon and a label, as the stock menu skeleton draws them, but with a set
@@ -367,7 +369,7 @@ export function ConversationRow(props: ConversationRowProps) {
 	return <Row {...props} />;
 }
 
-function Row({ agent, c, depth = 0, inset = 0 }: { agent: string; c: Conv; depth?: number; inset?: number }) {
+function Row({ agent, c, depth = 0, inset = 0, across = false }: { agent: string; c: Conv; depth?: number; inset?: number; across?: boolean }) {
 	const s = store;
 	// A conversation is moved with its branches: a branch shown under its original is not moved by itself. The agent's
 	// own conversation stays at the top of the list, in no group.
@@ -383,6 +385,7 @@ function Row({ agent, c, depth = 0, inset = 0 }: { agent: string; c: Conv; depth
 		// The row is the stock menu button drawn as the list's option, so the list keeps its one tab stop and its arrows.
 		<SidebarMenuItem
 			role="none"
+			data-agent={agent}
 			data-session={c.session}
 			data-branch-of={c.branch?.from}
 			data-worktree={c.worktree?.branch}
@@ -392,12 +395,12 @@ function Row({ agent, c, depth = 0, inset = 0 }: { agent: string; c: Conv; depth
 			onDragStart={movable ? (e) => ((dragging = { agent, session: c.session, group: c.group }), (e.dataTransfer.effectAllowed = "move"), e.dataTransfer.setData("text/plain", s.titleOf(agent, c.session))) : undefined}
 			onDragEnd={() => (dragging = undefined)}
 		>
-			<SidebarMenuButton isActive={on} data-agent={agent} data-session={c.session} data-pinned={c.pinned || undefined} onClick={() => setOpenMobile(false)} className={cn(INDENT[Math.min(depth + inset, INDENT.length - 1)], c.tasks && "pr-16 group-has-data-[sidebar=menu-action]/menu-item:pr-16")} render={<ListboxItem value={c.session} label={s.titleOf(agent, c.session)} title={`${agent} · ${c.session} · ${kept}${c.branch ? ` · a branch of ${c.branch.from}` : ""}${c.worktree ? ` · in the worktree ${c.worktree.branch} of ${c.worktree.repo}` : c.folder ? ` · works in ${c.folder}` : ""}`} />}>
-				<span className="grid size-4 flex-none place-items-center">{standing ? <StatusMark standing={standing} /> : main || c.pinned ? <StarIcon className="text-faint" /> : depth || c.worktree ? <GitBranchIcon className="text-faint" /> : c.folder ? <FolderIcon className="text-faint" /> : <MessageSquareIcon className="text-faint" />}</span>
+			<SidebarMenuButton isActive={on} data-agent={agent} data-session={c.session} data-pinned={c.pinned || undefined} onClick={() => setOpenMobile(false)} className={cn(INDENT[Math.min(depth + inset, INDENT.length - 1)], c.tasks && "pr-16 group-has-data-[sidebar=menu-action]/menu-item:pr-16")} render={<ListboxItem value={across ? `${agent}:${c.session}` : c.session} label={s.titleOf(agent, c.session)} title={`${agent} · ${c.session} · ${kept}${c.branch ? ` · a branch of ${c.branch.from}` : ""}${c.worktree ? ` · in the worktree ${c.worktree.branch} of ${c.worktree.repo}` : c.folder ? ` · works in ${c.folder}` : ""}`} />}>
+				{across ? <AgentAvatar agent={s.agent(agent) ?? { id: agent }} size="sm" className="data-[size=sm]:size-5" /> : <span className="grid size-4 flex-none place-items-center">{standing ? <StatusMark standing={standing} /> : main || c.pinned ? <StarIcon className="text-faint" /> : depth || c.worktree ? <GitBranchIcon className="text-faint" /> : c.folder ? <FolderIcon className="text-faint" /> : <MessageSquareIcon className="text-faint" />}</span>}
 				<span className="min-w-0 flex-1"><Title agent={agent} session={c.session} /></span>
 			</SidebarMenuButton>
 			{/* The badge is drawn over the button, so the button keeps the room for the time (stock pr-8 fits an action alone; the same selector as stock, so it takes the place of its pr-8). */}
-			{c.tasks ? <SidebarMenuBadge className={cn(!main && UNDER_ACTIONS)}>{ago(c.last).replace(" ago", "")}</SidebarMenuBadge> : null}
+			{across && standing ? <SidebarMenuBadge className={cn(!main && UNDER_ACTIONS)}><StatusMark standing={standing} /></SidebarMenuBadge> : c.tasks ? <SidebarMenuBadge className={cn(!main && UNDER_ACTIONS)}>{ago(c.last).replace(" ago", "")}</SidebarMenuBadge> : null}
 			{main ? null : (
 				// A stop of its own after the row (Tab from the list), shown with the pointer or the keyboard on the row; its keys are not the list's.
 				<AlertDialog>
@@ -554,116 +557,384 @@ function Conversations({ a }: { a: AgentInfo }) {
 	);
 }
 
-/**
- * The head of the list of conversations, as shadcn labels a group of its sidebar and gives it an action: its label,
- * and a `+` whose menu starts a conversation, one in a folder or a group, and sorts the list.
- */
-function ConversationsHead({ a }: { a: AgentInfo }) {
+function AgentMenu({ a, onRename, onColor, onClosed, returnFocus }: { a: AgentInfo; onRename: () => void; onColor: () => void; onClosed: () => void; returnFocus: boolean }) {
 	const s = store;
 	const byName = s.groups.get(a.id)?.order === "name";
-	const label = `Conversations with ${a.id}: new, folder, group, sort`;
+	const label = `${a.id}: new conversation, folder, group, sort, rename, color, settings`;
 	const pickFolder = async () => {
 		const dir = await s.chooseFolder(`Choose a folder for a conversation with ${a.id}`);
 		if (dir) await s.openFolder(dir, a.id);
 	};
 	return (
-		<>
-			<SidebarGroupLabel>Conversations</SidebarGroupLabel>
-			<DropdownMenu>
-				<HoverTooltip>
-					<TooltipTrigger render={<DropdownMenuTrigger render={<SidebarGroupAction data-slot="conversations-actions" className="[-webkit-app-region:no-drag] aria-expanded:bg-sidebar-accent" aria-label={label} />} />}><PlusIcon /></TooltipTrigger>
-					<TooltipContent>{label}</TooltipContent>
-				</HoverTooltip>
-				<DropdownMenuContent align="end" className="w-fit min-w-56">
-					<DropdownMenuGroup>
-						<DropdownMenuItem data-agent-action="new" onClick={() => void s.newConversation(a.id)}><PlusIcon />New conversation with {a.id}</DropdownMenuItem>
-						<DropdownMenuItem data-agent-action="folder" onClick={() => void pickFolder()}><FolderIcon />Open a folder with {a.id}…</DropdownMenuItem>
-						<DropdownMenuItem data-agent-action="group" onClick={() => void s.newGroup(a.id)}><FolderPlusIcon />New Group…</DropdownMenuItem>
-					</DropdownMenuGroup>
-					<DropdownMenuSeparator />
-					<DropdownMenuGroup>
-						<DropdownMenuLabel>Sort by</DropdownMenuLabel>
-						<DropdownMenuRadioGroup value={byName ? "name" : "recent"} onValueChange={(order: string) => void s.sortConversations(a.id, order === "name" ? "name" : "recent")}>
-							<DropdownMenuRadioItem value="recent" closeOnClick data-agent-action="recent">Last Used</DropdownMenuRadioItem>
-							<DropdownMenuRadioItem value="name" closeOnClick data-agent-action="name">Name</DropdownMenuRadioItem>
-						</DropdownMenuRadioGroup>
-					</DropdownMenuGroup>
-				</DropdownMenuContent>
-			</DropdownMenu>
-		</>
+		<DropdownMenu onOpenChangeComplete={(opened) => (opened ? undefined : onClosed())}>
+			<HoverTooltip>
+				<TooltipTrigger render={<DropdownMenuTrigger render={<SidebarMenuAction showOnHover data-slot="agent-actions" data-agent={a.id} aria-label={label} />} />}><MoreHorizontalIcon /></TooltipTrigger>
+				<TooltipContent>{label}</TooltipContent>
+			</HoverTooltip>
+			<DropdownMenuContent align="end" className="w-fit min-w-56" finalFocus={returnFocus} data-agent-menu={a.id}>
+				<DropdownMenuGroup>
+					<DropdownMenuItem data-agent-action="new" onClick={() => void s.newConversation(a.id)}><PlusIcon />New conversation with {a.id}</DropdownMenuItem>
+					<DropdownMenuItem data-agent-action="folder" onClick={() => void pickFolder()}><FolderIcon />Open a folder with {a.id}…</DropdownMenuItem>
+					<DropdownMenuItem data-agent-action="group" onClick={() => void s.newGroup(a.id)}><FolderPlusIcon />New Group…</DropdownMenuItem>
+				</DropdownMenuGroup>
+				<DropdownMenuSeparator />
+				<DropdownMenuGroup>
+					<DropdownMenuLabel>Sort by</DropdownMenuLabel>
+					<DropdownMenuRadioGroup value={byName ? "name" : "recent"} onValueChange={(order: string) => void s.sortConversations(a.id, order === "name" ? "name" : "recent")}>
+						<DropdownMenuRadioItem value="recent" closeOnClick data-agent-action="recent">Last Used</DropdownMenuRadioItem>
+						<DropdownMenuRadioItem value="name" closeOnClick data-agent-action="name">Name</DropdownMenuRadioItem>
+					</DropdownMenuRadioGroup>
+				</DropdownMenuGroup>
+				<DropdownMenuSeparator />
+				<DropdownMenuGroup>
+					<DropdownMenuItem data-agent-action="rename" onClick={onRename}><PencilLineIcon />Rename…</DropdownMenuItem>
+					<DropdownMenuItem data-agent-action="color" onClick={onColor}><PaletteIcon />Color…</DropdownMenuItem>
+					<DropdownMenuItem data-agent-action="settings" onClick={() => s.openSettings("agents", a.id)}><SettingsIcon />Agent settings…</DropdownMenuItem>
+					{a.main ? null : <DropdownMenuItem variant="destructive" data-agent-action="remove" onClick={() => void s.removeAgent(a.id)}><Trash2Icon />Remove {a.id}…</DropdownMenuItem>}
+				</DropdownMenuGroup>
+			</DropdownMenuContent>
+		</DropdownMenu>
 	);
 }
 
-/** Until when the switcher takes the keyboard back after its name was edited (a rename draws it anew, under the new name). */
-let focusSwitcherUntil = 0;
+let focusAgentLineUntil = 0;
 
-/**
- * The switcher at the top of the side bar, with what can be done with the agent it shows. Its name and its color are
- * changed where they are shown: the name turns into a field, the color opens over the avatar, once the menu is closed.
- * On a phone-wide window an agent picked only changes what the side bar lists: the sheet stays, for one of its
- * conversations to be picked, instead of going with the conversation the agent used last brought to the front.
- */
-function SidebarAgent({ a }: { a: AgentInfo }) {
+const agentFoldKey = (id: string) => `${id}:agent:fold`;
+
+function AgentTree({ a }: { a: AgentInfo }) {
 	const s = store;
-	const { isMobile, setOpenMobile } = useSidebar();
 	const item = useRef<HTMLLIElement>(null);
-	const [picking, setPicking] = useState(false);
 	const [renaming, setRenaming] = useState(false);
-	// The name's field gone, the keyboard goes back to the switcher, also the one drawn anew under the new name, as long
-	// as nothing else took it meanwhile.
-	useEffect(() => {
-		if (renaming || Date.now() > focusSwitcherUntil) return;
-		if (document.activeElement && document.activeElement !== document.body) return;
-		item.current?.querySelector<HTMLElement>("[data-slot=agent-switcher]")?.focus();
-	});
 	const [coloring, setColoring] = useState(false);
-	// Rename and Color wait for the menu to be closed, and the menu gives no focus back for them: the switcher's trigger
-	// is gone by then, and what had the focus before would take it from the field and end it at once.
 	const [next, setNext] = useState<"rename" | "color">();
+	useEffect(() => {
+		if (renaming || Date.now() > focusAgentLineUntil) return;
+		if (document.activeElement && document.activeElement !== document.body) return;
+		item.current?.querySelector<HTMLElement>("[data-slot=agent-line]")?.focus();
+	});
 	const closed = () => {
 		if (next === "rename") setRenaming(true);
 		if (next === "color") setColoring(true);
 		setNext(undefined);
 	};
-	// The other agents that call for something, the weightiest first: a line each under the switcher, a click goes to
-	// the conversation that calls for it.
-	const calling = byStanding(s.agents.filter((o) => o.id !== a.id), (id) => s.standing(id)).flatMap((o) => {
-		const standing = s.standing(o.id);
-		return standing ? [{ agent: o, standing }] : [];
-	});
-	const go = (id: string) => {
-		setOpenMobile(false);
-		const at = s.calling(id);
-		void (at ? s.showAgent(at.agent, at.session) : s.showAgent(id));
-	};
+	const folded = s.folded.has(agentFoldKey(a.id));
+	const all = s.standing(a.id);
+	const standing = folded || all === "waits" ? all : undefined;
+	const count = (s.conversations.get(a.id) ?? []).filter((c) => c.tasks > 0).length;
 	return (
-		<>
+		<div data-slot="sidebar-agent" data-agent={a.id} data-state={folded ? "closed" : "open"} data-standing={all} className="flex flex-col gap-1">
+			<Collapsible open={!folded} onOpenChange={() => s.toggleFold(agentFoldKey(a.id))}>
+				<SidebarMenu>
+					<SidebarMenuItem ref={item} className="[-webkit-app-region:no-drag]">
+						<AgentColorPicker agent={a} open={coloring} onOpenChange={setColoring} onChange={(c) => void s.colorAgent(a.id, c)} nativeButton={false} trigger={<span aria-hidden tabIndex={-1} className="pointer-events-none absolute top-1.5 left-8 size-5" />} />
+						{renaming ? (
+							<div className="flex h-8 items-center gap-2 pr-2 pl-8">
+								<AgentAvatar agent={a} size="sm" className="data-[size=sm]:size-5" />
+								<AgentNameInput id={a.id} className="h-7" onDone={(to) => ((focusAgentLineUntil = Date.now() + 3000), setRenaming(false), to && void s.renameAgent(a.id, to))} />
+							</div>
+						) : (
+							<>
+								<CollapsibleTrigger render={<SidebarMenuButton data-slot="agent-line" data-agent={a.id} className="group/agent" title={a.description || a.model} aria-label={`${a.id}${all ? `, ${STANDING_WORD[all]}` : ""}`} />}>
+									<ChevronRightIcon className="text-faint transition-transform group-data-panel-open/agent:rotate-90" />
+									<AgentAvatar agent={a} size="sm" className="data-[size=sm]:size-5" />
+									<span data-slot="agent-name" className="truncate">{a.id}</span>
+									<span className="min-w-0 flex-1 truncate text-muted-foreground">{a.main ? "admin" : null}</span>
+								</CollapsibleTrigger>
+								{standing ? <SidebarMenuBadge className={UNDER_ACTIONS}><StatusMark standing={standing} /></SidebarMenuBadge> : folded && count ? <SidebarMenuBadge className={UNDER_ACTIONS}>{count}</SidebarMenuBadge> : null}
+								<AgentMenu a={a} onRename={() => setNext("rename")} onColor={() => setNext("color")} onClosed={closed} returnFocus={!next} />
+							</>
+						)}
+					</SidebarMenuItem>
+				</SidebarMenu>
+				<CollapsibleContent>
+					<div data-slot="sidebar-agent-conversations" data-agent={a.id} className="flex flex-col gap-1 pl-6">
+						{s.conversations.has(a.id) ? <AgentConversations a={a} /> : <AgentConversations skeleton />}
+					</div>
+				</CollapsibleContent>
+			</Collapsible>
+		</div>
+	);
+}
+
+function AgentsLens() {
+	const s = store;
+	return (
+		<SidebarGroup className="gap-1" data-slot="lens-agents">
+			{s.agents.length ? s.agents.map((a) => <AgentTree key={a.id} a={a} />) : <SidebarMenu><SidebarMenuItem><RowSkeleton width="50%" /></SidebarMenuItem></SidebarMenu>}
 			<SidebarMenu>
-				<SidebarMenuItem ref={item} className="[-webkit-app-region:no-drag]">
-					<AgentColorPicker agent={a} open={coloring} onOpenChange={setColoring} onChange={(c) => void s.colorAgent(a.id, c)} nativeButton={false} trigger={<span aria-hidden tabIndex={-1} className="pointer-events-none absolute top-2 left-2 size-8" />} />
-					{renaming ? (
-						<div className="flex h-12 items-center gap-2 p-2">
-							<AgentAvatar agent={a} />
-							<AgentNameInput id={a.id} className="h-8" onDone={(to) => ((focusSwitcherUntil = Date.now() + 3000), setRenaming(false), to && void s.renameAgent(a.id, to))} />
-						</div>
-					) : (
-						<AgentSwitcher agents={s.agents} current={a} standing={(id) => s.standing(id)} onSelect={(id) => (id === a.id ? undefined : isMobile ? s.listAgent(id) : void s.showAgent(id))} onNewAgent={() => ((s.newAgent = true), s.touch())} onClosed={closed} returnFocus={!next} open={picking} onOpenChange={setPicking}>
-							{(close) => (
-								<CommandGroup forceMount>
-									<CommandItem forceMount value="rename" data-agent-action="rename" onSelect={() => (setNext("rename"), close())}><PencilLineIcon />Rename…</CommandItem>
-									<CommandItem forceMount value="color" data-agent-action="color" onSelect={() => (setNext("color"), close())}><PaletteIcon />Color…</CommandItem>
-									<CommandItem forceMount value="agent settings" data-agent-action="settings" onSelect={() => (close(), s.openSettings("agents", a.id))}><SettingsIcon />Agent settings…</CommandItem>
-									{/* The main agent administers pine and stays. */}
-									{a.main ? null : <CommandItem forceMount value="remove" data-agent-action="remove" className="text-destructive data-selected:text-destructive" onSelect={() => (close(), void s.removeAgent(a.id))}><Trash2Icon />Remove {a.id}…</CommandItem>}
-								</CommandGroup>
-							)}
-						</AgentSwitcher>
-					)}
+				<SidebarMenuItem className="[-webkit-app-region:no-drag]">
+					<SidebarMenuButton data-action="new-agent" onClick={() => ((s.newAgent = true), s.touch())}><PlusIcon /><span className="min-w-0 flex-1 truncate">New agent…</span></SidebarMenuButton>
 				</SidebarMenuItem>
 			</SidebarMenu>
-			<AgentActivity calling={calling} onOpen={go} onMore={() => setPicking(true)} />
+		</SidebarGroup>
+	);
+}
+
+function lensEntries(): Entry[] {
+	const s = store;
+	return s.agents.flatMap((a) => {
+		const said = (s.conversations.get(a.id) ?? []).filter((c) => c.tasks > 0);
+		const unsaid = s.tabs.flatMap((t) => (t.kind === "chat" && t.agent === a.id && !said.some((c) => c.session === t.session) ? [{ session: t.session, tasks: 0, last: Date.now(), pinned: s.pins.has(t.key), open: true }] : []));
+		return [...said, ...unsaid].map((c) => ({ agent: a.id, c }));
+	});
+}
+
+function EntryRows({ label, entries, inset = 0 }: { label: string; entries: Entry[]; inset?: number }) {
+	const s = store;
+	const front = s.active?.kind === "chat" ? `${s.active.agent}:${s.active.session}` : null;
+	const open = onPick((key) => {
+		const at = key.indexOf(":");
+		void s.openTab(key.slice(0, at), key.slice(at + 1));
+	});
+	return (
+		<Listbox aria-label={label} className="outline-none" {...LISTBOX} value={front} onValueChange={open} render={<SidebarMenu />}>
+			{entries.map((e) => <ConversationRow key={entryKey(e)} agent={e.agent} c={e.c} inset={inset} across />)}
+		</Listbox>
+	);
+}
+
+function LensSection({ name, label, count, children }: { name: string; label: string; count?: number; children: ReactNode }) {
+	return (
+		<SidebarGroup className="gap-1" data-slot="lens-section" data-section={name}>
+			<SidebarGroupLabel>
+				<span className="min-w-0 flex-1 truncate">{label}</span>
+				{count === undefined ? null : <span className="tabular-nums">{count}</span>}
+			</SidebarGroupLabel>
+			{children}
+		</SidebarGroup>
+	);
+}
+
+function LensEmpty({ title, children }: { title: string; children: ReactNode }) {
+	return (
+		<Empty data-slot="lens-empty">
+			<EmptyHeader>
+				<EmptyTitle>{title}</EmptyTitle>
+				<EmptyDescription>{children}</EmptyDescription>
+			</EmptyHeader>
+		</Empty>
+	);
+}
+
+function AllLens({ entries }: { entries: Entry[] }) {
+	const s = store;
+	const chips = s.lensChips;
+	const byState = chips.has("unread") || chips.has("working");
+	const shown = entries.filter((e) => {
+		if (s.lensAgent && e.agent !== s.lensAgent) return false;
+		if (chips.has("pinned") && !e.c.pinned) return false;
+		if (!byState) return true;
+		const standing = s.standing(e.agent, [e.c.session]);
+		return standing === "working" ? chips.has("working") : standing !== undefined && chips.has("unread");
+	});
+	if (!shown.length) return <LensEmpty title="No conversations">{entries.length ? "None matches the filters above." : "What you say to an agent shows here, the newest first."}</LensEmpty>;
+	const { pinned, days } = timeline(shown, Date.now());
+	return (
+		<>
+			{pinned.length ? <LensSection name="pinned" label="Pinned"><EntryRows label="Pinned conversations" entries={pinned} /></LensSection> : null}
+			{days.map(({ day, entries: rows }) => <LensSection key={day} name={day} label={DAY_LABEL[day]}><EntryRows label={`Conversations, ${DAY_LABEL[day].toLowerCase()}`} entries={rows} /></LensSection>)}
 		</>
 	);
+}
+
+function WorktreeLine({ group, inset = 0, state }: { group: WorktreeGroup; inset?: number; state?: WorktreeState }) {
+	const s = store;
+	const info = s.worktrees.get(group.path);
+	const holder = group.entries[0];
+	const stand = info ? (info.gone ? "its folder is gone" : `${plural(info.ahead, "commit")} ahead of ${info.base}${info.behind ? `, ${info.behind} behind` : ""}${info.dirty ? `, ${plural(info.dirty, "file")} not committed` : ""}`) : `made from ${group.base}`;
+	const badge = state === "stale" ? ago(group.last).replace(" ago", "") : info?.gone ? "gone" : info?.dirty ? "dirty" : info?.ahead ? `+${info.ahead}` : undefined;
+	return (
+		<SidebarMenu>
+			<SidebarMenuItem data-slot="worktree-line" data-worktree={group.branch} data-state={state} className="[-webkit-app-region:no-drag]">
+				<SidebarMenuButton className={cn(INDENT[Math.min(inset, INDENT.length - 1)], badge && "pr-16")} title={`${group.branch} in ${tilde(group.repo)}: ${stand}. Merge, update or discard it`} onClick={() => void s.openWorktree(holder.agent, holder.c.session)}>
+					<GitBranchIcon className="text-faint" />
+					<code className="min-w-0 flex-1 truncate">{group.branch}</code>
+				</SidebarMenuButton>
+				{badge ? <SidebarMenuBadge>{badge}</SidebarMenuBadge> : null}
+			</SidebarMenuItem>
+		</SidebarMenu>
+	);
+}
+
+const WORKSPACES_OPEN = "project-open:workspaces";
+
+function ProjectGroup({ project }: { project: Project }) {
+	const s = store;
+	const key = project.folder ? `project:${project.folder}` : WORKSPACES_OPEN;
+	const open = project.folder ? !s.folded.has(key) : s.folded.has(key);
+	const name = project.folder ? tilde(project.folder) : "Agent workspaces";
+	const Icon = !project.folder ? BotIcon : open ? FolderOpenIcon : FolderClosedIcon;
+	return (
+		<div data-slot="project" data-folder={project.folder ?? ""} data-state={open ? "open" : "closed"} className="flex flex-col gap-1">
+			<Collapsible open={open} onOpenChange={() => s.toggleFold(key)}>
+				<SidebarMenu>
+					<SidebarMenuItem className="[-webkit-app-region:no-drag]">
+						<CollapsibleTrigger render={<SidebarMenuButton className="pr-8" title={project.folder ? `${project.folder}: ${plural(project.count, "conversation")}` : `${plural(project.count, "conversation")} in no folder: each works in its agent's workspace`} />}>
+							<Icon className="text-faint" />
+							<span data-slot="project-name" className="min-w-0 flex-1 truncate">{name}</span>
+						</CollapsibleTrigger>
+						<SidebarMenuBadge>{project.count}</SidebarMenuBadge>
+					</SidebarMenuItem>
+				</SidebarMenu>
+				<CollapsibleContent>
+					<div className="flex flex-col gap-1">
+						{project.entries.length ? <EntryRows label={`Conversations in ${name}`} entries={project.entries} inset={1} /> : null}
+						{project.worktrees.map((w) => (
+							<div key={w.path} className="flex flex-col gap-1">
+								<WorktreeLine group={w} inset={1} />
+								<EntryRows label={`Conversations in the worktree ${w.branch}`} entries={w.entries} inset={2} />
+							</div>
+						))}
+					</div>
+				</CollapsibleContent>
+			</Collapsible>
+		</div>
+	);
+}
+
+function ProjectsLens({ entries }: { entries: Entry[] }) {
+	const s = store;
+	const shown = entries.filter((e) => (!s.lensAgent || e.agent === s.lensAgent) && (!s.lensChips.has("worktree") || e.c.worktree));
+	if (!shown.length) return <LensEmpty title="No projects">{entries.length ? "No conversation matches the filters above." : "Open a folder with an agent, and its conversations show here by folder."}</LensEmpty>;
+	return (
+		<SidebarGroup className="gap-1" data-slot="lens-projects">
+			{projects(shown).map((p) => <ProjectGroup key={p.folder ?? ""} project={p} />)}
+		</SidebarGroup>
+	);
+}
+
+function WorktreesLens({ entries }: { entries: Entry[] }) {
+	const s = store;
+	const chips = s.lensChips;
+	const now = Date.now();
+	const all = worktreeGroups(entries);
+	const stated = all
+		.filter((group) => !s.lensRepo || group.repo === s.lensRepo)
+		.map((group) => ({ group, info: s.worktrees.get(group.path), state: worktreeState(group, s.worktrees.get(group.path), group.entries.some((e) => s.isBusy(e.agent, e.c.session)), now) }))
+		.filter(({ info, state }) => !(chips.has("dirty") || chips.has("ahead") || chips.has("stale")) || (chips.has("dirty") && Boolean(info?.dirty)) || (chips.has("ahead") && Boolean(info?.ahead)) || (chips.has("stale") && state === "stale"));
+	if (!stated.length) return <LensEmpty title="No worktrees">{all.length ? "None matches the filters above." : "Branch a conversation into a worktree, and it shows here with where it stands."}</LensEmpty>;
+	return (
+		<>
+			{WORKTREE_STATES.map((state) => {
+				const rows = stated.filter((x) => x.state === state);
+				return rows.length ? (
+					<LensSection key={state} name={state} label={WORKTREE_STATE_LABEL[state]} count={rows.length}>
+						{rows.map(({ group }) => (
+							<div key={group.path} className="flex flex-col gap-1">
+								<WorktreeLine group={group} state={state} />
+								<EntryRows label={`Conversations in the worktree ${group.branch}`} entries={group.entries} inset={1} />
+							</div>
+						))}
+					</LensSection>
+				) : null;
+			})}
+		</>
+	);
+}
+
+const SOURCE_ICON: Record<string, LucideIcon> = { telegram: SendIcon, slack: SendIcon, matrix: SendIcon, discord: SendIcon, zulip: SendIcon, mail: MailIcon, smtp: MailIcon, feed: RssIcon, folder: FolderIcon, ftp: FolderIcon };
+
+const AUTOMATION_KINDS = ["sources", "schedules", "routes"];
+
+const WOKEN_SHOWN = 5;
+
+function AutomationRow({ kind, name, icon: Icon, to, about, trail, failed, onOpen }: { kind: string; name: string; icon: LucideIcon; to?: string; about: string; trail?: string; failed?: boolean; onOpen: () => void }) {
+	return (
+		<SidebarMenuItem data-automation={kind} data-name={name} className="[-webkit-app-region:no-drag]">
+			<SidebarMenuButton className={cn((trail || failed) && "pr-16")} title={about} onClick={onOpen}>
+				<Icon className="text-faint" />
+				<span className="truncate">{name}</span>
+				<span className="min-w-0 flex-1 truncate text-muted-foreground">{to ? `→ ${to}` : null}</span>
+			</SidebarMenuButton>
+			{failed ? <SidebarMenuBadge><StatusMark standing="failed" /></SidebarMenuBadge> : trail ? <SidebarMenuBadge>{trail}</SidebarMenuBadge> : null}
+		</SidebarMenuItem>
+	);
+}
+
+function AutomationsLens({ entries }: { entries: Entry[] }) {
+	const s = store;
+	useModel(LISTS);
+	const sources = useLoad(() => api.sources(), [LISTS.v, s.service.host]);
+	const schedules = useLoad(() => api.schedules(), [LISTS.v, s.service.host]);
+	const routes = useLoad(() => api.routes(), [LISTS.v, s.service.host]);
+	const kind = AUTOMATION_KINDS.find((k) => s.lensChips.has(k));
+	const shows = (k: string) => !kind || kind === k;
+	if (!sources.data && !schedules.data && !routes.data && (sources.loading || schedules.loading || routes.loading)) return <SidebarGroup className="gap-1"><AgentConversations skeleton /></SidebarGroup>;
+	const heard = sources.data ?? [];
+	const timed = schedules.data ?? [];
+	const ruled = routes.data ?? [];
+	const targets: Target[] = [
+		...heard.flatMap((x) => x.subscribers.filter((who) => who !== "all agents").map(subscriber)),
+		...timed.flatMap((x) => (x.scope === "global" ? s.agents.map((a) => ({ agent: a.id, session: "main" })) : [{ agent: x.scope, session: x.session ?? "main" }])),
+		...ruled.flatMap((r) => (r.agent ? [{ agent: r.agent, session: r.session ?? "main" }] : [])),
+	];
+	const woke = kind ? [] : woken(targets, entries).slice(0, WOKEN_SHOWN);
+	const openSource = (x: SourceInfo) => {
+		const find = `[data-find="source:${x.scope}:${x.name}"]`;
+		goTo(x.scope === "global" || !s.agent(x.scope) ? { section: "events", find } : { section: "agents", agent: x.scope, find });
+	};
+	const nothing = !heard.length && !timed.length && !ruled.length;
+	if (nothing) return <LensEmpty title="Nothing runs by itself">Ask an agent to watch something or to do something at a time: “watch ~/Scans”, “every morning at 7, read my mail”.</LensEmpty>;
+	return (
+		<>
+			{shows("sources") && heard.length ? (
+				<LensSection name="sources" label="Sources" count={heard.length}>
+					<SidebarMenu>
+						{heard.map((x) => <AutomationRow key={`${x.scope}:${x.name}`} kind="source" name={x.name} icon={SOURCE_ICON[x.type] ?? RadarIcon} to={x.subscribers.map((who) => (who === "all agents" ? who : subscriber(who).agent)).filter((who, i, list) => list.indexOf(who) === i).join(", ")} about={`${x.name} (${x.type})${x.description ? `: ${x.description}` : ""}${x.error ? `. ${x.error}` : x.last ? `. Last reported ${ago(x.last.ts)}` : ". Nothing reported yet"}`} trail={x.last ? ago(x.last.ts).replace(" ago", "") : undefined} failed={Boolean(x.error)} onOpen={() => openSource(x)} />)}
+					</SidebarMenu>
+				</LensSection>
+			) : null}
+			{shows("schedules") && timed.length ? (
+				<LensSection name="schedules" label="Schedules" count={timed.length}>
+					<SidebarMenu>
+						{timed.map((x) => <AutomationRow key={`${x.scope}:${x.name}`} kind="schedule" name={x.name} icon={ClockIcon} to={x.scope === "global" ? "all agents" : x.scope} about={`${x.name}: ${whenShort(x)}${x.task ? ` · ${oneLine(x.task)}` : ""}`} trail={x.next ? until(x.next) : undefined} onOpen={() => openThing({ kind: "schedule", schedule: x })} />)}
+					</SidebarMenu>
+				</LensSection>
+			) : null}
+			{shows("routes") && ruled.length ? (
+				<LensSection name="routes" label="Routes" count={ruled.length}>
+					<SidebarMenu>
+						{ruled.map((r) => {
+							const said = routeSaid(r);
+							return <AutomationRow key={r.name} kind="route" name={r.name} icon={WaypointsIcon} to={r.agent ?? r.run?.agent} about={`when ${said.when}: ${said.then}`} onOpen={() => openThing({ kind: "route", route: r })} />;
+						})}
+					</SidebarMenu>
+				</LensSection>
+			) : null}
+			{woke.length ? <LensSection name="woke" label="Recently woke"><EntryRows label="Conversations that sources, schedules and routes wake" entries={woke} /></LensSection> : null}
+		</>
+	);
+}
+
+function LensFilters() {
+	const s = store;
+	const pressed = [...s.lensChips];
+	const toggled = (among: string[]) => (values: string[]) => {
+		for (const chip of among) if (values.includes(chip) !== s.lensChips.has(chip)) s.toggleLensChip(chip);
+	};
+	const agents: LensScope = { every: "All agents", label: "Show one agent's conversations", value: s.lensAgent, options: s.agents.map((a) => ({ value: a.id, label: a.id })), onChange: (id) => s.filterLensAgent(id) };
+	if (s.lens === "all") return <LensChips scope={agents} chips={[{ id: "unread", label: "Unread" }, { id: "working", label: "Working" }, { id: "pinned", label: "Pinned" }]} pressed={pressed} onChange={toggled(["unread", "working", "pinned"])} />;
+	if (s.lens === "projects") return <LensChips scope={agents} chips={[{ id: "worktree", label: "Has worktree" }]} pressed={pressed} onChange={toggled(["worktree"])} />;
+	if (s.lens === "worktrees") {
+		const repos = [...new Set([...s.conversations.values()].flatMap((list) => list.flatMap((c) => (c.worktree ? [c.worktree.repo] : []))))];
+		return <LensChips scope={{ every: "All repos", label: "Show one repository's worktrees", value: s.lensRepo, options: repos.map((repo) => ({ value: repo, label: tilde(repo) })), onChange: (repo) => s.filterLensRepo(repo) }} chips={[{ id: "dirty", label: "Dirty" }, { id: "ahead", label: "Ahead" }, { id: "stale", label: "Stale" }]} pressed={pressed} onChange={toggled(["dirty", "ahead", "stale"])} />;
+	}
+	if (s.lens === "automations") {
+		const kind = AUTOMATION_KINDS.find((k) => s.lensChips.has(k));
+		return <LensChips multiple={false} chips={[{ id: "everything", label: "All" }, { id: "sources", label: "Sources" }, { id: "schedules", label: "Schedules" }, { id: "routes", label: "Routes" }]} pressed={[kind ?? "everything"]} onChange={(values) => s.pickLensChip(AUTOMATION_KINDS, AUTOMATION_KINDS.find((k) => values.includes(k)))} />;
+	}
+	return null;
+}
+
+function LensList() {
+	const s = store;
+	if (s.lens === "agents") return <AgentsLens />;
+	if (!s.agents.every((a) => s.conversations.has(a.id))) return <SidebarGroup className="gap-1"><AgentConversations skeleton /></SidebarGroup>;
+	const entries = lensEntries();
+	if (s.lens === "all") return <AllLens entries={entries} />;
+	if (s.lens === "projects") return <ProjectsLens entries={entries} />;
+	if (s.lens === "worktrees") return <WorktreesLens entries={entries} />;
+	return <AutomationsLens entries={entries} />;
 }
 
 export function Sidebar() {
@@ -671,7 +942,6 @@ export function Sidebar() {
 	const front = s.active;
 	const update = s.updatePhase;
 	const older = s.service.status === "ready" && s.service.olderThan ? s.service : undefined;
-	const scoped = s.scopedAgent;
 	const { isMobile } = useSidebar();
 	// shadcn's stock Sidebar. In a wide window it is fixed in its place (the panel around it sets its width),
 	// its background left to the window behind it, which is the system's material on a Mac, and where nothing
@@ -682,9 +952,9 @@ export function Sidebar() {
 			<SidebarHeader className="h-11 flex-none flex-row items-center justify-end gap-0.5 py-0 pr-2 pl-window-buttons [-webkit-app-region:drag]">
 				<HoverTooltip><TooltipTrigger render={<SidebarTrigger size="icon" className="[-webkit-app-region:no-drag]" aria-label="Hide the sidebar" />} /><TooltipContent>Hide the sidebar<Kbd>{shortcut("⌘B")}</Kbd></TooltipContent></HoverTooltip>
 			</SidebarHeader>
-			{/* Which agent the side bar shows, and the way to another: above what scrolls, as shadcn's sidebar switches teams. */}
 			<SidebarHeader className="pt-0">
-				{scoped ? <SidebarAgent key={scoped.id} a={scoped} /> : <SidebarMenu><SidebarMenuItem><RowSkeleton width="50%" className="h-12" /></SidebarMenuItem></SidebarMenu>}
+				<LensBar lens={s.lens} onChange={(lens) => s.setLens(lens)} />
+				<LensFilters />
 			</SidebarHeader>
 			<SidebarContent>
 				<ScrollArea className="flex min-h-0 flex-1 flex-col *:data-[slot=scroll-area-viewport]:scroll-fade *:data-[slot=scroll-area-scrollbar]:opacity-0 *:data-[slot=scroll-area-scrollbar]:transition-opacity *:data-[slot=scroll-area-scrollbar]:data-hovering:opacity-100 *:data-[slot=scroll-area-scrollbar]:data-scrolling:opacity-100">
@@ -695,7 +965,9 @@ export function Sidebar() {
 							</SidebarMenuItem>
 						</SidebarMenu>
 					</SidebarGroup>
-					{scoped ? <SidebarGroup className="gap-1" data-slot="sidebar-agent-conversations" data-agent={scoped.id}><ConversationsHead a={scoped} />{s.conversations.has(scoped.id) ? <AgentConversations a={scoped} /> : <AgentConversations skeleton />}</SidebarGroup> : null}
+					<div data-slot="lens-list" data-lens={s.lens} className="flex flex-col">
+						<LensList />
+					</div>
 				</ScrollArea>
 			</SidebarContent>
 			<SidebarFooter className="gap-0">

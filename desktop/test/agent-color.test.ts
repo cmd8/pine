@@ -85,10 +85,9 @@ after(async () => {
 });
 
 test("an agent without a color has the stock avatar: no color of its own", async () => {
-	// The side bar shows one agent: books, picked in its switcher, whose conversation comes to the front.
-	await page.click("[data-slot=sidebar] [data-slot=agent-switcher]");
-	await page.click("[data-slot=popover-content] [data-slot=agent-option][data-agent=books]");
-	await page.waitForSelector("[data-slot=sidebar] [data-slot=agent-switcher][data-agent=books]");
+	// The side bar lists books with the other agents; its conversation comes to the front from its line there.
+	await page.click("[data-slot=sidebar] [data-slot=sidebar-agent][data-agent=books] [role=option][data-session=main]");
+	await page.waitForSelector("[data-slot=tab][data-active][data-agent=books]");
 	await avatarsAre("", "no color, the stock avatar");
 });
 
@@ -127,10 +126,9 @@ test("any other color can be set, and none takes it away again", async () => {
 	await avatarsAre("", "back to the stock avatar");
 });
 
-test("Color in the side bar's switcher opens the same colors over the agent's avatar there", async () => {
-	await page.waitForSelector("[data-slot=sidebar] [data-slot=agent-switcher][data-agent=books]");
-	await page.click("[data-slot=sidebar] [data-slot=agent-switcher]");
-	await page.click("[data-slot=popover-content] [data-agent-action=color]");
+test("Color in the menu of the agent's line in the side bar opens the same colors over the agent's avatar there", async () => {
+	await page.click("[data-slot=sidebar] [data-slot=sidebar-agent][data-agent=books] [data-slot=agent-actions]");
+	await page.click("[data-slot=dropdown-menu-content] [data-agent-action=color]");
 	await page.locator('[data-slot=agent-color][data-open] [data-color="#4caf50"]').click();
 	await keeps("#4caf50", "the preset, picked from the side bar");
 	await page.keyboard.press("Escape");

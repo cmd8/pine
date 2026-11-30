@@ -54,6 +54,7 @@ export interface WindowLayout {
 	dock?: Saved<DockItem>;
 	widths: WindowWidths;
 	folded: string[];
+	lens?: string;
 }
 
 /** An item of a kept arrangement: a conversation, or one of the two panes. */
@@ -67,7 +68,7 @@ export function cleanDockItem(raw: unknown): DockItem | undefined {
 }
 
 /** Chrome-only layout preserved as the fallback when reopening after all windows are closed. */
-export type ChromeLayout = Pick<WindowLayout, "sidebar" | "aside" | "view" | "order" | "widths" | "folded">;
+export type ChromeLayout = Pick<WindowLayout, "sidebar" | "aside" | "view" | "order" | "widths" | "folded" | "lens">;
 
 /** Options for opening a new desktop window via `bridge.newWindow`. */
 export interface NewWindowOptions {
@@ -158,6 +159,8 @@ function cleanFolded(raw: unknown): string[] {
 	return [...new Set(raw.filter((v): v is string => typeof v === "string" && v.length > 0 && v.length <= 200))].slice(0, 200);
 }
 
+const LENSES = new Set(["all", "projects", "worktrees", "agents", "automations"]);
+
 /** Sanitizes a `WindowLayout` from disk or IPC. */
 export function cleanWindowLayout(raw: unknown): WindowLayout | undefined {
 	if (!raw || typeof raw !== "object") return undefined;
@@ -168,6 +171,7 @@ export function cleanWindowLayout(raw: unknown): WindowLayout | undefined {
 	const host = typeof r.host === "string" && r.host ? r.host : undefined;
 	const order = cleanOrder(r.order);
 	const dock = cleanSaved(r.dock, cleanDockItem);
+	const lens = typeof r.lens === "string" && LENSES.has(r.lens) ? r.lens : undefined;
 	return {
 		...(host ? { host } : {}),
 		tabs,
@@ -181,6 +185,7 @@ export function cleanWindowLayout(raw: unknown): WindowLayout | undefined {
 		...(dock ? { dock } : {}),
 		widths: cleanWidths(r.widths),
 		folded: cleanFolded(r.folded),
+		...(lens ? { lens } : {}),
 	};
 }
 
@@ -189,6 +194,7 @@ export function cleanChromeLayout(raw: unknown): ChromeLayout | undefined {
 	if (!raw || typeof raw !== "object") return undefined;
 	const r = raw as Record<string, unknown>;
 	const order = cleanOrder(r.order);
+	const lens = typeof r.lens === "string" && LENSES.has(r.lens) ? r.lens : undefined;
 	return {
 		sidebar: r.sidebar !== false,
 		aside: r.aside === true,
@@ -196,6 +202,7 @@ export function cleanChromeLayout(raw: unknown): ChromeLayout | undefined {
 		...(order ? { order } : {}),
 		widths: cleanWidths(r.widths),
 		folded: cleanFolded(r.folded),
+		...(lens ? { lens } : {}),
 	};
 }
 
@@ -208,6 +215,7 @@ export function chromeOf(layout: WindowLayout): ChromeLayout {
 		...(layout.order ? { order: [...layout.order] } : {}),
 		widths: { ...layout.widths },
 		folded: [...layout.folded],
+		...(layout.lens ? { lens: layout.lens } : {}),
 	};
 }
 

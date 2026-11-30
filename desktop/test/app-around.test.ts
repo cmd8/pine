@@ -9,6 +9,7 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { before, test } from "node:test";
 import { mockMsg } from "../../baseline/tests/mock.mjs";
@@ -26,65 +27,59 @@ const CLOSE = "[data-action=close]";
 const closeFront = () => page.click(`${FRONT} ${CLOSE}`);
 /** The tab in front is called by this (a text the test supplied: what it typed, a name it gave). */
 const frontNamed = (text: string, timeout?: number) => sees(`${FRONT} [data-slot=tab-name] >> text=${text}`, timeout);
-/** The switcher at the top of the side bar: it names the agent whose conversations the side bar lists. */
-const SWITCHER = "[data-slot=sidebar] [data-slot=agent-switcher]";
-/** The switcher's menu, once open. */
-const SWITCHER_MENU = "[data-slot=popover-content]:has([data-slot=agent-option])";
-/** The conversations the side bar lists while it shows this agent. */
+const LENS_BAR = "[data-slot=sidebar] [data-slot=lens-bar]";
+const LENS_LIST = "[data-slot=sidebar] [data-slot=lens-list]";
+const lens = async (name: string) => {
+	await sees(LENS_BAR);
+	if ((await page.getAttribute(LENS_BAR, "data-lens")) !== name) await page.click(`${LENS_BAR} [data-lens=${name}]`);
+	await sees(`${LENS_LIST}[data-lens=${name}]`);
+};
+const chip = (id: string) => `[data-slot=sidebar] [data-slot=lens-chips] [data-chip=${id}]`;
+const lensRows = (): Promise<string[]> => page.$$eval(`${LENS_LIST} [data-slot=sidebar-menu-item][data-session]`, (els: Element[]) => els.map((e) => `${e.getAttribute("data-agent")}:${e.getAttribute("data-session")}`));
+const AGENT = (id: string) => `[data-slot=sidebar] [data-slot=sidebar-agent][data-agent="${id}"]`;
+const AGENT_LINE = (id: string) => `${AGENT(id)} [data-slot=agent-line]`;
+const AGENT_MENU = "[data-slot=dropdown-menu-content][data-agent-menu]";
 const shownConversations = (id: string) => page.locator(`[data-slot=sidebar-agent-conversations][data-agent="${id}"]`);
-const openSwitcher = async () => {
-	await page.click(SWITCHER);
-	await sees(`${SWITCHER_MENU} [data-slot=agent-option]`);
+let shown = "main";
+const openAgentMenu = async () => {
+	await page.click(`${AGENT(shown)} [data-slot=agent-actions]`);
+	await sees(`${AGENT_MENU} [data-agent-action]`);
 };
-const closeSwitcher = async () => {
+const closeAgentMenu = async () => {
 	await page.keyboard.press("Escape");
-	await page.waitForSelector(SWITCHER_MENU, { state: "detached" });
+	await page.waitForSelector(AGENT_MENU, { state: "detached" });
 };
-/** Picks one of the shown agent's actions from the switcher's menu. */
+const CONVERSATION_ACTIONS = ["new", "folder", "group", "recent", "name"];
+const menuActions = async (): Promise<Array<{ action: string; said: string }>> => {
+	await openAgentMenu();
+	const all = await page.$$eval(`${AGENT_MENU} [data-agent-action]`, (els: Element[]) => els.map((e) => ({ action: e.getAttribute("data-agent-action") ?? "", said: `${e.getAttribute("data-agent-action")}${e.getAttribute("aria-checked") === "true" ? " ✓" : ""}` })));
+	await closeAgentMenu();
+	return all;
+};
 const agentAction = async (action: string) => {
-	await openSwitcher();
-	await page.click(`${SWITCHER_MENU} [data-agent-action=${action}]`);
+	await openAgentMenu();
+	await page.click(`${AGENT_MENU} [data-agent-action=${action}]`);
 };
-/** What can be done with the conversations the side bar lists, from the menu of the `+` at the head of their list. */
-const CONVERSATIONS_MENU = "[data-slot=dropdown-menu-content]:has([data-agent-action=recent])";
-const conversationsAction = async (action: string) => {
-	await page.click("[data-slot=sidebar] [data-slot=conversations-actions]");
-	await page.click(`${CONVERSATIONS_MENU} [data-agent-action=${action}]`);
-};
-/** The actions the menu at the head of the list of conversations offers, opened and closed again. */
-const conversationsActions = async (): Promise<string[]> => {
-	await page.click("[data-slot=sidebar] [data-slot=conversations-actions]");
-	await sees(`${CONVERSATIONS_MENU} [data-agent-action]`);
-	const all = await page.$$eval(`${CONVERSATIONS_MENU} [data-agent-action]`, (els: Element[]) => els.map((e) => `${e.getAttribute("data-agent-action")}${e.getAttribute("aria-checked") === "true" ? " ✓" : ""}`));
-	await page.keyboard.press("Escape");
-	await page.waitForSelector(CONVERSATIONS_MENU, { state: "detached" });
-	return all;
-};
-/** The actions the switcher's menu offers for the agent it shows. */
-const agentActions = async (): Promise<string[]> => {
-	await openSwitcher();
-	const all = await page.$$eval(`${SWITCHER_MENU} [data-agent-action]`, (els: Element[]) => els.map((e) => `${e.getAttribute("data-agent-action")}${e.getAttribute("aria-checked") === "true" ? " ✓" : ""}`));
-	await closeSwitcher();
-	return all;
-};
-/** Shows an agent with the switcher: the side bar lists its conversations, one of them in front. Says which, for the test to close it after. */
+const conversationsAction = agentAction;
+const conversationsActions = async (): Promise<string[]> => (await menuActions()).filter((x) => CONVERSATION_ACTIONS.includes(x.action)).map((x) => x.said);
+const agentActions = async (): Promise<string[]> => (await menuActions()).filter((x) => !CONVERSATION_ACTIONS.includes(x.action)).map((x) => x.said);
 const showAgent = async (id: string): Promise<string> => {
-	await openSwitcher();
-	await page.click(`${SWITCHER_MENU} [data-slot=agent-option][data-agent="${id}"]`);
-	await sees(`${SWITCHER}[data-agent="${id}"]`);
-	await sees(`${FRONT}[data-agent="${id}"]`);
-	return (await page.getAttribute(FRONT, "data-session"))!;
+	await lens("agents");
+	await sees(AGENT(id));
+	const others = `[data-slot=sidebar] [data-slot=sidebar-agent][data-state=open]:not([data-agent="${id}"])`;
+	while (await page.locator(others).count()) await page.locator(`${others} [data-slot=agent-line]`).first().click();
+	if ((await page.getAttribute(AGENT(id), "data-state")) === "closed") await page.click(AGENT_LINE(id));
+	await page.click(`${AGENT(id)} [data-slot=sidebar-agent-conversations] [role=option][data-session=main]`);
+	await sees(`${FRONT}[data-agent="${id}"][data-session=main]`);
+	shown = id;
+	return "main";
 };
-/** The agents the switcher lists, its menu opened and closed again; none while there is no switcher to open. */
 const agentIds = async (): Promise<string[]> => {
 	try {
-		await page.click(SWITCHER, { timeout: 2000 });
-		await page.waitForSelector(`${SWITCHER_MENU} [data-slot=agent-option]`, { timeout: 2000 });
-		const ids = await page.$$eval(`${SWITCHER_MENU} [data-slot=agent-option]`, (els: Element[]) => els.map((e) => e.getAttribute("data-agent") ?? ""));
-		await closeSwitcher();
-		return ids;
+		await page.waitForSelector(LENS_BAR, { timeout: 2000 });
+		await lens("agents");
+		return await page.$$eval("[data-slot=sidebar] [data-slot=sidebar-agent]", (els: Element[]) => els.map((e) => e.getAttribute("data-agent") ?? ""));
 	} catch {
-		await page.keyboard.press("Escape").catch(() => {});
 		return [];
 	}
 };
@@ -142,14 +137,14 @@ const calledInPalette = async (id: string): Promise<string> => {
 	return ((await page.locator(`[data-slot=command-item][data-value="${id}"] > :first-child`).textContent()) ?? "").trim();
 };
 
-test("the side bar shows one agent, picked in its switcher or by the tab in front: one made elsewhere appears, and what is new says for whom", async () => {
+test("the side bar lists every agent in its Agents lens: one made elsewhere appears, and what is new says for whom", async () => {
 	// An agent that another hand makes (the main agent, a `pine agent add`): asked of the daemon directly, not through the app.
 	const made = await ask(home, "POST", "/agents", { id: "test", description: "Made outside the app", instructions: "You are test." });
 	assert.equal(made.status, 200);
 	await visit();
-	await until(agentIds, (ids) => ids.includes("test"), "the switcher does not list the agent made elsewhere", patient(20_000));
+	await until(agentIds, (ids) => ids.includes("test"), "the side bar does not list the agent made elsewhere", patient(20_000));
 	const opened = await showAgent("test");
-	assert.match((await page.textContent(SWITCHER)) ?? "", /Made outside the app/, "the switcher says what the test described it as");
+	assert.match((await page.getAttribute(AGENT_LINE("test"), "title")) ?? "", /Made outside the app/, "its line says what the test described it as");
 	await page.click(`${TAB}[data-agent=test][data-session="${opened}"] ${CLOSE}`);
 	// Beside a conversation, the panel's Agent view. (What it says an agent was given is app.test.ts's, after its settings.)
 	await page.click(`${TAB} >> nth=0`);
@@ -182,20 +177,21 @@ test("the side bar shows one agent, picked in its switcher or by the tab in fron
 	await sees("#sidebar-panel [data-slot=sidebar]");
 	await widerThan(first);
 	await page.reload();
-	await sees(`#sidebar-panel ${SWITCHER}`);
-	// Picked in the switcher, an agent is the one the side bar shows, with its conversation in front: scout's one, its main one.
+	await sees(`#sidebar-panel ${LENS_BAR}`);
+	// An agent's conversations are under its line: scout's one, its main one, in front once it is picked.
 	const scout = shownConversations("scout");
 	await showAgent("scout");
 	await sees(`${FRONT}[data-agent=scout][data-session=main]`);
 	await scout.locator("[role=option][data-active]").waitFor();
 	assert.equal(await scout.locator("[role=option]").count(), 1);
-	// A tab of another agent's brought to the front, the side bar shows that agent; back on scout's tab, scout again.
+	// A tab of another agent's brought to the front, the side bar still lists scout's, none of them in front; back on scout's tab, it is.
 	await page.click(`${TAB}[data-kind=chat]:not([data-agent=scout]) >> nth=0`);
-	await sees(`${SWITCHER}:not([data-agent=scout])`);
-	assert.equal(await scout.count(), 0);
+	await sees(`${FRONT}:not([data-agent=scout])`);
+	await scout.locator("[role=option]:not([data-active])").waitFor();
+	assert.equal(await scout.locator("[role=option][data-active]").count(), 0);
 	await page.click(`${TAB}[data-agent=scout][data-session=main]`);
-	await sees(`${SWITCHER}[data-agent=scout]`);
-	// New conversation, in the menu at the head of the list, starts a conversation with the agent the side bar shows.
+	await scout.locator("[role=option][data-active]").waitFor();
+	// New conversation, in the menu of an agent's line, starts a conversation with that agent.
 	await conversationsAction("new");
 	await sees(`${FRONT}[data-agent=scout]:not([data-session=main])`);
 	await page.click(`${TAB}[data-agent=scout][data-session=main] ${CLOSE}`);
@@ -273,19 +269,21 @@ test("the window shows before the tabs are filled, with skeletons in the side ba
 		});
 	}
 	await page.waitForSelector("[data-slot=sidebar] [data-slot=skeleton]", { state: "detached", timeout: patient(20_000) });
-	await sees(SWITCHER);
+	await sees(LENS_BAR);
 });
 
-test("a conversation is opened from the side bar with the keyboard alone, and so is another agent in its switcher", async () => {
+test("a conversation is opened from the side bar with the keyboard alone, and an agent is folded and opened by its line", async () => {
 	const opened = await showAgent("scout");
-	// The switcher opens with the keyboard and names the agent it shows; Escape gives the keyboard back to it.
-	await page.focus(SWITCHER);
-	assert.match((await page.getAttribute(SWITCHER, "aria-label")) ?? "", /scout/);
+	// The agent's line names it and folds its conversations with the keyboard; the keyboard stays on the line.
+	await page.focus(AGENT_LINE("scout"));
+	assert.match((await page.getAttribute(AGENT_LINE("scout"), "aria-label")) ?? "", /scout/);
 	await page.keyboard.press("Enter");
-	await sees(`${SWITCHER_MENU} [data-slot=agent-option][data-agent=scout][data-checked=true]`);
-	await closeSwitcher();
-	await page.waitForFunction(() => document.activeElement?.getAttribute("data-slot") === "agent-switcher");
-	// Its conversations come after it, the search and the action at the head of their list, named for the agent:
+	await sees(`${AGENT("scout")}[data-state=closed]`);
+	assert.equal(await shownConversations("scout").count(), 0);
+	await page.keyboard.press("Enter");
+	await sees(`${AGENT("scout")}[data-state=open]`);
+	await page.waitForFunction(() => document.activeElement?.getAttribute("data-slot") === "agent-line");
+	// Its conversations come after it and the menu of its line, named for the agent:
 	// Tab goes in, the arrows move, Enter opens.
 	const at = () => page.evaluate(() => ({ role: document.activeElement?.getAttribute("role"), session: document.activeElement?.getAttribute("data-session"), slot: document.activeElement?.getAttribute("data-slot"), label: document.activeElement?.getAttribute("aria-label") ?? "" }));
 	const passed: Array<{ slot?: string | null; label: string }> = [];
@@ -294,7 +292,7 @@ test("a conversation is opened from the side bar with the keyboard alone, and so
 		passed.push(await at());
 	}
 	assert.equal((await at()).role, "option");
-	assert.ok(passed.some((p) => p.slot === "conversations-actions" && p.label.includes("scout")), JSON.stringify(passed));
+	assert.ok(passed.some((p) => p.slot === "agent-actions" && p.label.includes("scout")), JSON.stringify(passed));
 	for (let i = 0; i < 6 && (await at()).session !== "main"; i++) await page.keyboard.press("ArrowDown");
 	assert.equal((await at()).session, "main");
 	await page.keyboard.press("Enter");
@@ -361,71 +359,113 @@ test("the search after the tabs lists every tab of the row, the one in front che
 	await page.click(`${TAB}[data-kind=events] ${CLOSE}`);
 });
 
-test("what another agent calls for has a line of its own under the switcher, which leads there; an answer or a failure in a conversation no tab shows stays marked until it is looked at", async () => {
+test("a folded agent's line says what the agent calls for, and the All lens lists every agent's conversations, which its chips narrow; an answer or a failure in a conversation no tab shows stays marked until it is looked at", async () => {
 	await showAgent("main");
-	const row = (id: string) => `[data-slot=sidebar] [data-agent-activity] [data-activity="${id}"]`;
-	// An answer in a conversation of scout's that no tab shows: once the run is over, scout's line says something is new.
 	assert.ok((await api("POST", "/agents/scout/prompt", { prompt: mockMsg([{ text: "quiet answer" }], "QUIET "), session: "quiet" })).ok);
-	await sees(`${row("scout")}[data-standing=unread]`);
+	await sees(`${AGENT("scout")}[data-state=closed] [data-slot=status-mark][data-standing=unread]`);
 	assert.equal(await page.locator(`${TAB}[data-agent=scout][data-session=quiet]`).count(), 0, "no tab was opened for it");
-	// A run that fails in another one: the failure weighs more than something new.
 	mock.state.failNext.push({ status: 400, body: { error: { message: "refused by the test" } } });
 	assert.ok((await api("POST", "/agents/scout/prompt", { prompt: "this one fails", session: "broken" })).ok);
-	await sees(`${row("scout")}[data-standing=failed]`);
-	// The line leads to the conversation that calls for the most, and goes once scout is the agent shown.
-	await page.click(`${row("scout")} [data-slot=sidebar-menu-button]`);
-	await sees(`${SWITCHER}[data-agent=scout]`);
+	await sees(`${AGENT("scout")}[data-state=closed] [data-slot=status-mark][data-standing=failed]`);
+	await lens("all");
+	const all = await until(lensRows, (rows) => rows.includes("scout:quiet") && rows.includes("scout:broken") && rows.some((key) => key.startsWith("main:")), "the All lens does not list both agents' conversations");
+	assert.ok(all.indexOf("scout:broken") < all.indexOf("scout:quiet"), all.join());
+	await sees(`${LENS_LIST} ${lineOf("broken")} [data-slot=avatar][data-agent=scout]`);
+	await shot("14-lens-all");
+	await page.click("[data-slot=sidebar] [data-slot=lens-scope]");
+	await page.click("[data-slot=dropdown-menu-content] [data-scope-option=scout]");
+	await until(lensRows, (rows) => rows.length > 0 && rows.every((key) => key.startsWith("scout:")), "the agent chip does not leave scout's conversations alone");
+	await page.click("[data-slot=sidebar] [data-slot=lens-scope]");
+	await page.click("[data-slot=dropdown-menu-content] [data-scope-option='']");
+	await page.click(chip("unread"));
+	await until(lensRows, (rows) => [...rows].sort().join() === "scout:broken,scout:quiet", "the Unread chip does not leave the two that call for the owner");
+	await page.click(`${LENS_LIST} ${lineOf("broken")} [role=option]`);
 	await sees(`${FRONT}[data-agent=scout][data-session=broken]`);
-	assert.equal(await page.locator(row("scout")).count(), 0);
-	// Looked at, the failure is gone; the answer no tab showed is still marked on its line, until it is opened.
-	await sees(`${lineOf("broken")}:not(:has([data-standing]))`);
-	await sees(`${lineOf("quiet")} [data-standing=unread]`);
-	await page.click(`${lineOf("quiet")} [data-session=quiet]:not([data-slot=sidebar-menu-item])`);
+	await until(lensRows, (rows) => rows.join() === "scout:quiet", "the conversation looked at still counts as unread");
+	await page.click(chip("unread"));
+	await sees(`${LENS_LIST} ${lineOf("broken")}:not(:has([data-standing]))`);
+	await sees(`${LENS_LIST} ${lineOf("quiet")} [data-standing=unread]`);
+	await page.click(`${LENS_LIST} ${lineOf("quiet")} [role=option]`);
 	await sees(`${FRONT}[data-session=quiet]`);
-	await sees(`${lineOf("quiet")}:not(:has([data-standing]))`);
+	await sees(`${LENS_LIST} ${lineOf("quiet")}:not(:has([data-standing]))`);
+	await page.reload();
+	await sees(`${LENS_LIST}[data-lens=all]`);
 	for (const session of ["quiet", "broken"]) assert.ok((await api("POST", "/agents/scout/remove", { session })).ok);
 	await showAgent("main");
 });
 
-test("with many agents only the switcher's list scrolls, those that call for something come first, the actions stay in reach, and a word finds one", async () => {
+test("the other lenses: Projects groups conversations by folder, Worktrees says there are none, Automations lists what runs by itself", async () => {
+	await showAgent("main");
+	const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "pine-lens-")));
+	assert.ok((await api("POST", "/agents/scout/prompt", { prompt: "work in a folder", session: "in-folder" })).ok);
+	await until(async () => (await api("GET", "/agents/scout/sessions")).data.find((c: { session: string }) => c.session === "in-folder")?.tasks, Boolean, "the conversation is not one of scout's");
+	assert.ok((await api("POST", "/agents/scout/folder", { session: "in-folder", folder: dir })).ok);
+	const kept = await until(async (): Promise<string | undefined> => (await api("GET", "/agents/scout/sessions")).data.find((c: { session: string }) => c.session === "in-folder")?.folder, Boolean, "the conversation has no folder");
+	await visit();
+	await lens("projects");
+	const project = `${LENS_LIST} [data-slot=project][data-folder="${kept}"]`;
+	await sees(`${project}[data-state=open] ${lineOf("in-folder")}`);
+	await page.click(`${project} [data-slot=collapsible-trigger]`);
+	await sees(`${project}[data-state=closed]`);
+	assert.equal(await page.locator(`${project} ${lineOf("in-folder")}`).count(), 0);
+	await page.click(`${project} [data-slot=collapsible-trigger]`);
+	await sees(`${project}[data-state=open]`);
+	const workspaces = `${LENS_LIST} [data-slot=project][data-folder='']`;
+	await sees(`${workspaces}[data-state=closed]`);
+	await page.click(`${workspaces} [data-slot=collapsible-trigger]`);
+	await sees(`${workspaces}[data-state=open] [role=option]`);
+	await page.click(`${workspaces} [data-slot=collapsible-trigger]`);
+	await sees(`${workspaces}[data-state=closed]`);
+	await lens("worktrees");
+	await sees(`${LENS_LIST} [data-slot=lens-empty]`);
+	assert.ok((await api("POST", "/schedules", { name: "lens-check", task: "say hello", every: "6h", agent: "scout" })).ok);
+	await lens("automations");
+	await sees(`${LENS_LIST} [data-slot=lens-section][data-section=schedules] [data-automation=schedule][data-name=lens-check]`);
+	await shot("14-lens-automations");
+	await page.click(chip("schedules"));
+	assert.equal(await page.locator(`${LENS_LIST} [data-slot=lens-section]:not([data-section=schedules])`).count(), 0);
+	await page.click(chip("everything"));
+	await page.click(`${LENS_LIST} [data-automation=schedule][data-name=lens-check] [data-slot=sidebar-menu-button]`);
+	await sees("[data-slot=dialog-content] >> text=lens-check");
+	await page.keyboard.press("Escape");
+	await page.waitForSelector("[data-slot=dialog-content]", { state: "detached" });
+	assert.ok((await api("POST", "/schedules/remove", { name: "lens-check", agent: "scout" })).ok);
+	assert.ok((await api("POST", "/agents/scout/remove", { session: "in-folder" })).ok);
+	fs.rmSync(dir, { recursive: true, force: true });
+	await showAgent("main");
+});
+
+test("with many agents the Agents lens lists them all with New agent after them, and the agent chip of the All lens leaves one agent's conversations", async () => {
 	const crowd = Array.from({ length: 24 }, (_, i) => `crowd-${String(i + 1).padStart(2, "0")}`);
 	for (const id of crowd) assert.equal((await ask(home, "POST", "/agents", { id, description: `One of a crowd, ${id}`, instructions: `You are ${id}.` })).status, 200);
 	await visit();
-	await until(agentIds, (ids) => crowd.every((id) => ids.includes(id)), "the switcher does not list the crowd", patient(20_000));
-	// One of them answered somewhere: it comes first in the list.
+	await until(agentIds, (ids) => crowd.every((id) => ids.includes(id)), "the side bar does not list the crowd", patient(20_000));
 	assert.ok((await api("POST", "/agents/crowd-20/prompt", { prompt: mockMsg([{ text: "here" }], "CROWD "), session: "crowd" })).ok);
-	await sees(`[data-slot=sidebar] [data-agent-activity] [data-activity=crowd-20][data-standing=unread]`);
-	await openSwitcher();
-	const order = await page.$$eval(`${SWITCHER_MENU} [data-slot=agent-option]`, (els: Element[]) => els.map((e) => e.getAttribute("data-agent")));
-	assert.ok(order.indexOf("crowd-20") < order.indexOf("crowd-01"), order.join());
-	// The agents scroll inside their list; the actions are not in it, and can be reached without scrolling it.
-	const list = `${SWITCHER_MENU} [data-slot=agent-list] [data-slot=scroll-area-viewport]`;
-	assert.ok(await page.$eval(list, (el: Element) => el.scrollHeight > el.clientHeight), "the list of agents does not scroll on its own");
-	assert.equal(await page.locator(`${SWITCHER_MENU} [data-slot=agent-list] [data-action=new-agent]`).count(), 0);
-	assert.ok(await page.$eval(`${SWITCHER_MENU} [data-action=new-agent]`, (el: Element) => { const r = el.getBoundingClientRect(); return r.top >= 0 && r.bottom <= window.innerHeight; }), "New agent is out of reach");
-	// The field takes the keyboard: a word leaves the agents it fits, the actions stay, Enter picks the first.
-	await page.keyboard.type("crowd-07");
-	await page.waitForFunction((sel: string) => document.querySelectorAll(sel).length === 1, `${SWITCHER_MENU} [data-slot=agent-option]`);
-	assert.equal(await page.getAttribute(`${SWITCHER_MENU} [data-slot=agent-option]`, "data-agent"), "crowd-07");
-	assert.ok(await page.locator(`${SWITCHER_MENU} [data-agent-action=rename]`).count());
-	await page.keyboard.press("Enter");
-	await sees(`${SWITCHER}[data-agent=crowd-07]`);
-	await page.waitForSelector(SWITCHER_MENU, { state: "detached" });
+	await sees(`${AGENT("crowd-20")}[data-standing=unread]`);
+	assert.ok(await page.$eval("[data-slot=sidebar] [data-slot=sidebar-content] [data-slot=scroll-area-viewport]", (el: Element) => el.scrollHeight > el.clientHeight), "the list of agents does not scroll");
+	assert.ok(await page.$eval("[data-slot=sidebar] [data-slot=lens-agents]", (el: Element) => el.lastElementChild?.querySelector("[data-action=new-agent]") !== null), "New agent is not after the agents");
+	await lens("all");
+	await page.click("[data-slot=sidebar] [data-slot=lens-scope]");
+	await sees("[data-slot=dropdown-menu-content] [data-scope-option=crowd-07]");
+	await page.click("[data-slot=dropdown-menu-content] [data-scope-option=crowd-20]");
+	await until(lensRows, (rows) => rows.join() === "crowd-20:crowd", "the agent chip does not leave crowd-20's conversation alone");
+	await page.click("[data-slot=sidebar] [data-slot=lens-scope]");
+	await page.click("[data-slot=dropdown-menu-content] [data-scope-option='']");
 	await showAgent("main");
 	for (const id of crowd) assert.equal((await ask(home, "POST", `/agents/${id}/erase`, { agent: id, keepFiles: false })).status, 200);
 	await until(agentIds, (ids) => !ids.some((id) => id.startsWith("crowd-")), "the crowd is still listed", patient(20_000));
 });
 
-test("the switcher's menu renames the agent it shows in place, colors it, and offers to remove it, and never the main agent", async () => {
+test("the menu of an agent's line renames the agent in place, colors it, and offers to remove it, and never the main agent", async () => {
 	const made = await ask(home, "POST", "/agents", { id: "spare", description: "Not needed for long", instructions: "You are spare." });
 	assert.equal(made.status, 200);
 	await visit();
-	await until(agentIds, (ids) => ids.includes("spare"), "the switcher does not list the new agent", patient(20_000));
+	await until(agentIds, (ids) => ids.includes("spare"), "the side bar does not list the new agent", patient(20_000));
 	// The main agent can be renamed and colored like any other, and has nothing to remove it with.
 	await showAgent("main");
 	const ofMain = await agentActions();
 	assert.ok(ofMain.includes("rename") && ofMain.includes("color") && !ofMain.includes("remove"), ofMain.join());
-	// Rename turns its name in the switcher into a field: Escape keeps the name, Enter gives it the new one, and everything follows it.
+	// Rename turns its name on its line into a field: Escape keeps the name, Enter gives it the new one, and everything follows it.
 	await showAgent("spare");
 	const ofSpare = await agentActions();
 	assert.ok(ofSpare.includes("rename") && ofSpare.includes("color") && ofSpare.includes("remove"), ofSpare.join());
@@ -434,11 +474,12 @@ test("the switcher's menu renames the agent it shows in place, colors it, and of
 	await field.waitFor();
 	await field.press("Escape");
 	await field.waitFor({ state: "detached" });
-	await sees(`${SWITCHER}[data-agent=spare]`);
+	await sees(AGENT_LINE("spare"));
 	await agentAction("rename");
 	await field.fill("Spare Hands");
 	await field.press("Enter");
-	await sees(`${SWITCHER}[data-agent=spare-hands]`);
+	await sees(AGENT_LINE("spare-hands"));
+	shown = "spare-hands";
 	const kept = path.join(home, "agents", "spare-hands", "agent.json");
 	await until(() => fs.existsSync(kept) && !fs.existsSync(path.join(home, "agents", "spare")), Boolean, "the agent's folder did not follow its new name");
 	// Color opens the color over its avatar, and a pick is kept at once.
@@ -458,8 +499,9 @@ test("the switcher's menu renames the agent it shows in place, colors it, and of
 	await sees("[role=alertdialog]");
 	assert.ok(fs.existsSync(kept));
 	await page.click("[role=alertdialog] [data-slot=command-item][data-value=erase]");
-	// Removed, the side bar shows another agent: the one of the conversation in front.
-	await sees(`${SWITCHER}:not([data-agent=spare-hands])`);
+	// Removed, it is gone from the side bar.
+	await page.waitForSelector(AGENT("spare-hands"), { state: "detached" });
+	shown = "main";
 	assert.ok(!(await agentIds()).includes("spare-hands"));
 	await until(() => fs.existsSync(path.join(home, "agents", "spare-hands")), (there) => !there, "the removed agent's folder is still there");
 	// Asked for the main agent all the same (the palette, another road), the app says no and asks the daemon for nothing.
@@ -724,6 +766,7 @@ test("a message further back is gone back to from its own actions: it and every 
 });
 
 test("a message is branched from: a new conversation with what was said up to it, under the original in the side bar", async () => {
+	await showAgent("main");
 	await page.click(`${TAB} >> nth=0`);
 	await menu("new");
 	await sees(`${FRONT}[data-agent=main]:not([data-session=main])`);
@@ -773,6 +816,7 @@ test("a message is branched from: a new conversation with what was said up to it
 });
 
 test("a conversation moves into a worktree of its folder: the chip names the branch, and its work is merged from the panel", async () => {
+	await showAgent("main");
 	// The folder has a change that is not committed (the setup made it).
 	const uncommitted = fs.readFileSync(path.join(folder, "src", "index.ts"), "utf8");
 	await menu(`folder:${folder}`);
@@ -811,6 +855,24 @@ test("a conversation moves into a worktree of its folder: the chip names the bra
 	await page.click(range("changes"));
 	await sees(`${panel} [data-slot=changes-head][data-range=changes][data-ahead='1']`);
 	await shot("16-worktree");
+	await lens("worktrees");
+	const ready = `${LENS_LIST} [data-slot=lens-section][data-section=ready]`;
+	await sees(`${ready} [data-slot=worktree-line][data-worktree="${branch}"] [data-slot=sidebar-menu-badge] >> text=+1`);
+	await sees(`${ready} [data-slot=sidebar-menu-item][data-agent=main][data-worktree="${branch}"]`);
+	await shot("16-lens-worktrees");
+	await page.click(`${ready} [data-slot=worktree-line][data-worktree="${branch}"] [data-slot=sidebar-menu-button]`);
+	await sees("[data-slot=command-item][data-value=merge]");
+	await page.keyboard.press("Escape");
+	await page.waitForSelector("[data-slot=command-item][data-value=merge]", { state: "detached" });
+	await lens("projects");
+	const project = `${LENS_LIST} [data-slot=project][data-folder="${folder}"]`;
+	await sees(`${project} [data-slot=worktree-line][data-worktree="${branch}"]`);
+	await sees(`${project} [data-slot=sidebar-menu-item][data-agent=main][data-worktree="${branch}"]`);
+	await page.click(chip("worktree"));
+	await until(() => page.locator(`${LENS_LIST} [data-slot=project]`).count(), (n) => n === 1, "Has worktree does not leave the one project with a worktree");
+	await shot("16-lens-projects");
+	await page.click(chip("worktree"));
+	await lens("agents");
 	await page.click(`${panel} [data-action=worktree]`);
 	// What it offers is asked in a dialog that a stray click does not answer (discarding is among it); merging is the first, which Enter takes.
 	await confirm("[data-slot=command-item][data-value=merge]");
@@ -1012,17 +1074,15 @@ test("a phone-wide window lays the side bar and the panel over the conversation,
 		await page.waitForSelector("#sidebar-panel", { state: "detached" });
 		assert.equal(await page.locator(sheet).count(), 0);
 		await page.locator("[data-sidebar=trigger]").first().click();
-		await sees(`${sheet} [data-slot=agent-switcher]`);
-		// Another agent picked in its switcher: the menu goes, the sheet stays and lists that agent's conversations, the one in front unchanged.
+		await sees(`${sheet} [data-slot=lens-bar]`);
+		// Another lens picked in its bar: the sheet stays and lists through that lens, the one in front unchanged.
 		const inFront = () => page.$eval(FRONT, (el: Element) => `${el.getAttribute("data-agent")}:${el.getAttribute("data-session")}`);
 		const front = await inFront();
-		const other = (await page.getAttribute(`${sheet} [data-slot=agent-switcher]`, "data-agent")) === "scout" ? "main" : "scout";
-		await page.click(`${sheet} [data-slot=agent-switcher]`);
-		await page.click(`${SWITCHER_MENU} [data-slot=agent-option][data-agent=${other}]`);
-		await page.waitForSelector(SWITCHER_MENU, { state: "detached" });
-		await sees(`${sheet} [data-slot=sidebar-agent-conversations][data-agent=${other}]`);
+		const was = (await page.getAttribute(`${sheet} [data-slot=lens-bar]`, "data-lens")) ?? "agents";
+		await page.click(`${sheet} [data-slot=lens-bar] [data-lens=all]`);
+		await sees(`${sheet} [data-slot=lens-list][data-lens=all] [role=option]`);
 		await drawn();
-		assert.equal(await page.locator(sheet).count(), 1, "the sheet stays open after an agent is picked");
+		assert.equal(await page.locator(sheet).count(), 1, "the sheet stays open after a lens is picked");
 		assert.equal(await inFront(), front);
 		// Picking a conversation in it puts it away again.
 		await page.locator(`${sheet} [role=option]`).first().click();
@@ -1047,6 +1107,7 @@ test("a phone-wide window lays the side bar and the panel over the conversation,
 		// Between a phone and a laptop: the side bar has room for its column, the panel beside the conversation does not.
 		await size(900, 760);
 		await sees("#sidebar-panel [data-slot=sidebar]");
+		await lens(was);
 		await menu("code-agent");
 		await sees("[data-slot=sheet-content] [data-slot=code-panel]");
 		await menu("code");

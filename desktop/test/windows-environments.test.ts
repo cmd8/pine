@@ -70,18 +70,12 @@ const CLOSE_WINDOW = "CmdOrCtrl+Shift+W";
 /** What a window shows first: a conversation, or that it has no tab. */
 const FIRST = "[data-slot=no-tab], [data-slot=tab][data-active]";
 
-/** The agents a window's side bar switcher lists, in its order: its menu opened and closed again, none while there is no switcher. */
+/** The agents a window's side bar lists in its Agents lens, in its order; none while there is no side bar. */
 const agentsIn = async (p: Page): Promise<string> => {
-	const option = "[data-slot=popover-content] [data-slot=agent-option]";
 	try {
-		await p.click("[data-slot=sidebar] [data-slot=agent-switcher]", { timeout: 2000 });
-		await p.waitForSelector(option, { timeout: 2000 });
-		const ids = await p.$$eval(option, (els: Element[]) => els.map((e) => e.getAttribute("data-agent")).join());
-		await p.keyboard.press("Escape");
-		await p.waitForSelector(option, { state: "detached", timeout: 2000 });
-		return ids;
+		await p.waitForSelector("[data-slot=sidebar] [data-slot=lens-list][data-lens=agents]", { timeout: 2000 });
+		return await p.$$eval("[data-slot=sidebar] [data-slot=sidebar-agent]", (els: Element[]) => els.map((e) => e.getAttribute("data-agent")).join());
 	} catch {
-		await p.keyboard.press("Escape").catch(() => {});
 		return "";
 	}
 };

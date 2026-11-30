@@ -46,17 +46,9 @@ const until = async (what: string, test: () => unknown) => {
 	assert.ok(await test(), what);
 };
 
-/** The switcher at the top of the side bar, and the agents its menu lists (opened and closed again). */
-const SWITCHER = "[data-slot=sidebar] [data-slot=agent-switcher]";
-const OPTION = "[data-slot=popover-content] [data-slot=agent-option]";
-const agentsListed = async (): Promise<string[]> => {
-	await page.click(SWITCHER);
-	await sees(OPTION);
-	const ids = await page.$$eval(OPTION, (els: Element[]) => els.map((e) => e.getAttribute("data-agent") ?? ""));
-	await page.keyboard.press("Escape");
-	await page.waitForSelector(OPTION, { state: "detached" });
-	return ids;
-};
+/** An agent in the side bar's Agents lens, and the agents that lens lists. */
+const AGENT = "[data-slot=sidebar] [data-slot=sidebar-agent]";
+const agentsListed = (): Promise<string[]> => page.$$eval(AGENT, (els: Element[]) => els.map((e) => e.getAttribute("data-agent") ?? ""));
 
 test("starts a daemon of its own and shows the main agent", async () => {
 	// The main agent's own conversation is in front, with its welcome.
@@ -71,8 +63,9 @@ test("starts a daemon of its own and shows the main agent", async () => {
 	await page.waitForSelector(DIALOG, { state: "detached" });
 	// The app started this pine itself, and says so.
 	await sees("[data-slot=service-status][data-origin=started]");
-	// The side bar shows the agent of the conversation in front, and its switcher lists them all.
-	await sees(`${SWITCHER}[data-agent=main]`);
+	// The side bar opens on its Agents lens, which lists every agent.
+	await sees("[data-slot=sidebar] [data-slot=lens-bar][data-lens=agents]");
+	await sees(`${AGENT}[data-agent=scout]`);
 	assert.deepEqual(await agentsListed(), ["main", "scout"]);
 	// The daemon it started is the one of this home, on a port of its own.
 	assert.ok(fs.existsSync(path.join(home, "data", "http-token")));
@@ -367,10 +360,9 @@ test("a conversation that is loading shows its shape, and the shape goes once wh
 			for (const go of g.held.splice(0)) go();
 		};
 	});
-	// A conversation opened anew, here scout's from the side bar's switcher, asks for its history.
+	// A conversation opened anew, here scout's from its line in the side bar, asks for its history.
 	try {
-		await page.click(SWITCHER);
-		await page.click(`${OPTION}[data-agent=scout]`);
+		await page.click(`${AGENT}[data-agent=scout] [role=option][data-session=main]`);
 		await sees(`${TAB("scout")}[data-active]`);
 		await sees("[data-slot=conversation-skeleton] [data-slot=skeleton]");
 		assert.equal(await page.locator("[data-slot=conversation] [data-slot=pulse]").count(), 0, "a loading conversation shows its shape, not the Pulse");
@@ -1824,8 +1816,8 @@ test("settings: a setting is changed, an agent made, a schedule added, a provide
 	assert.ok(fs.existsSync(path.join(home, "agents", "books", "agent.json")));
 	// What it is for is the first paragraph of its instructions, and nothing else keeps it.
 	assert.equal("description" in read("agents", "books", "agent.json"), false);
-	await sees("[data-slot=sidebar-menu-item] >> text=You are books. You keep the books.");
-	// It is in the side bar's switcher at once, with the others.
+	await sees("[data-slot=sidebar] [data-slot=agent-line][data-agent=books][title*='You are books. You keep the books.']");
+	// It is in the side bar at once, with the others.
 	assert.deepEqual(await agentsListed(), ["main", "scout", "books"]);
 	await shot("07-settings-agent");
 	// A skill folder: a folder of its workspace whose skills the agent keeps itself, added and taken away on its page.

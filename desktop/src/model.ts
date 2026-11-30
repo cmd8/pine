@@ -7,7 +7,7 @@
 // list for each would be the slowest thing the app does.
 import { useEffect, useRef, useSyncExternalStore } from "react";
 import { toast } from "@/components/ui/toast";
-import { type AgentInfo, api, type Approval, type AskedQuestion, type Conversation, type GoalInfo, type SwarmInfo, type GroupList, media, type WorktreeMade, type BoardBrief, type PineEvent, type Program, type Stats, type Task, type Todo, type TranscriptEntry } from "./api.ts";
+import { type AgentInfo, api, type Approval, type AskedQuestion, type Conversation, type GoalInfo, type WorktreeInfo, type SwarmInfo, type GroupList, media, type WorktreeMade, type BoardBrief, type PineEvent, type Program, type Stats, type Task, type Todo, type TranscriptEntry } from "./api.ts";
 import { bridge, type ChromeLayout, type Prefs, type ServiceState, type Update, type WindowDraft, type WindowLayout, type WindowTabRef, type WindowWidths } from "./bridge.ts";
 import { addPrinted, baseName, childKind, errText, eventBody, isGoalRound, learnHome, localAddress, MODES, oneLine, plural, short, shortcut, type Speed, speedOf, speedText, taskSummary, tilde, took, undoLines } from "./text.ts";
 import { runnable } from "./runnable.ts";
@@ -18,6 +18,7 @@ import { computerWord, deviceWord, homeScreenKeeps, httpService, isPaired, machi
 import { applyLook, cleanLook, type ThemeEntry } from "./theme.ts";
 import * as dock from "./dock.ts";
 import { STANDING_WEIGHT, type Standing } from "./standing.ts";
+import { DEFAULT_LENS, isLens, type Lens } from "./lenses.ts";
 
 /** The reasoning levels, each with what it means for the answer. */
 export const REASONING_ABOUT: Record<string, string> = { off: "answers at once", minimal: "a moment of thought", low: "thinks briefly", medium: "thinks it through", high: "thinks long", xhigh: "thinks very long", max: "as long as the model can" };
@@ -331,6 +332,8 @@ export type UpdatePhase = { phase: "waiting" | "ready" | "downloading" | "link";
 export type Picker = { title: string; loading?: boolean; items: Array<{ value: string; label: string; about?: string; tone?: Tone; /** Not shown: more it is found by in the search (`narrow`). */ words?: string }>; current?: string; done: (value: string | undefined) => void; placeholder?: string; free?: boolean; /** With `free`: the text it starts with, and how much of it is selected (a file's name without its extension). */ initial?: string; selected?: number };
 
 /** The app as a whole. */
+const storedLens = (value: string | null | undefined): Lens => (isLens(value) ? value : DEFAULT_LENS);
+
 export class Store extends Model {
 	service: ServiceState = { status: "starting" };
 	/**
@@ -414,15 +417,14 @@ export class Store extends Model {
 	settingsFind?: { find?: string; filter?: string };
 	/** Where the Manual tab stands: a chapter, the section in it to show (its top without one), the row of a table in it; `n` rises with each move. */
 	manualAt: { chapter: string; section?: string; row?: string; n: number } = { chapter: "pine", n: 0 };
-	/** Whether the dialog that makes a new agent is open: over whatever is in front, from the side bar's agent switcher and from Settings > Agents. */
+	/** Whether the dialog that makes a new agent is open: over whatever is in front, from the side bar's Agents lens and from Settings > Agents. */
 	newAgent = false;
-	/**
-	 * The agent whose conversations the side bar shows. It follows the conversation in front (`activate`), and the
-	 * switcher sets it, with that agent's conversation brought to the front (`showAgent`), or on a phone-wide window
-	 * alone (`listAgent`), so that one of its conversations is picked there: until then the side bar shows another
-	 * agent than the conversation in front.
-	 */
-	sidebarAgent?: string;
+	lens: Lens = storedLens(localStorage.getItem("pine.lens"));
+	lensChips = new Set<string>();
+	lensAgent?: string;
+	lensRepo?: string;
+	worktrees = new Map<string, WorktreeInfo>();
+	private worktreesLoading = false;
 	/** Conversations in which an agent is at work right now, whether a tab shows them or not: "agent:session". */
 	busy = new Map<string, Set<number>>();
 	/**
@@ -607,6 +609,7 @@ export class Store extends Model {
 			this.sidebar = chrome.sidebar !== false;
 			this.widths = { ...chrome.widths };
 			this.folded = new Set(chrome.folded);
+			this.lens = storedLens(chrome.lens);
 		}
 		// Whether the event stream is up: a page loaded anew is not told it by an event.
 		this.connected = first.connected === true;
@@ -687,7 +690,7 @@ export class Store extends Model {
 
 	/**
 	 * Remove an agent, after asking how: with everything it has, or with its folder kept. The
-	 * settings page and the side bar's agent switcher both come here. Says whether it is gone.
+	 * settings page and the side bar's Agents lens both come here. Says whether it is gone.
 	 */
 	async removeAgent(id: string): Promise<boolean> {
 		const d = await this.attempt(() => api.agentDetail(id));
@@ -709,8 +712,7 @@ export class Store extends Model {
 		this.agents = await this.askAgents().catch(() => this.agents);
 		this.tabs = this.tabs.filter((t) => t.agent !== id || t.kind === "events");
 		if (this.active?.agent === id) this.active = this.tabs[0];
-		// The side bar showed it: it shows the agent of the conversation now in front, else the main agent.
-		if (this.sidebarAgent === id) this.sidebarAgent = this.active?.kind === "chat" ? this.active.agent : this.agents.find((a) => a.main)?.id;
+		if (this.lensAgent === id) this.lensAgent = undefined;
 		this.syncDock();
 		if (!this.tabs.length && this.agents[0]) await this.openTab((this.agents.find((a) => a.main) ?? this.agents[0]).id, "main", false);
 		this.conversations.delete(id);
@@ -719,7 +721,7 @@ export class Store extends Model {
 	}
 
 	/**
-	 * Give an agent another id (its name on its settings page, or Rename in the side bar's agent switcher).
+	 * Give an agent another id (its name on its settings page, or Rename in the side bar's menu of the agent).
 	 * The daemon moves everything that carries its name; here its tabs, its folded group and what
 	 * is known about its conversations follow it. Says whether it is renamed.
 	 */
@@ -740,9 +742,8 @@ export class Store extends Model {
 		for (const set of [this.pins, this.folded]) for (const key of [...set]) if (moved(key) !== key) set.delete(key), set.add(moved(key));
 		if (typeof bridge.windowLayout !== "function") localStorage.setItem("pine.folded", JSON.stringify([...this.folded]));
 		if (this.settingsAgent === from) this.settingsAgent = to;
-		// Renamed here first, so that the side bar finds the agent it shows under its new name before the daemon's list comes.
 		this.agents = this.agents.map((a) => (a.id === from ? { ...a, id: to } : a));
-		if (this.sidebarAgent === from) this.sidebarAgent = to;
+		if (this.lensAgent === from) this.lensAgent = to;
 		this.saveTabs();
 		this.agents = await this.askAgents().catch(() => this.agents);
 		void this.refreshConversations(to);
@@ -1064,7 +1065,9 @@ export class Store extends Model {
 		this.dock = dock.group();
 		this.focus = undefined;
 		this.chatLast = undefined;
-		this.sidebarAgent = undefined;
+		this.lensAgent = undefined;
+		this.lensRepo = undefined;
+		this.worktrees = new Map();
 		this.conversations = new Map();
 		// What was typed in that pine's tabs was for its conversations: another pine's of the same name never gets it.
 		this.drafts.clear();
@@ -1459,7 +1462,7 @@ export class Store extends Model {
 		this.ask_("find");
 	}
 
-	private toggleFold(key: string): void {
+	toggleFold(key: string): void {
 		if (this.folded.has(key)) this.folded.delete(key);
 		else this.folded.add(key);
 		if (typeof bridge.windowLayout !== "function") localStorage.setItem("pine.folded", JSON.stringify([...this.folded]));
@@ -1470,7 +1473,7 @@ export class Store extends Model {
 	/**
 	 * What an agent's conversations (all of them, or those named) call for, the weightiest first: one waits for the
 	 * owner (`!`), one is at work, one's last run failed, one has something new. The one rule for a row, a group, the
-	 * agent switcher and the lines under it.
+	 * agent's line in the side bar.
 	 */
 	standing(agent: string, sessions?: string[]): Standing | undefined {
 		const tabs = this.tabs.filter((t) => t.kind === "chat" && t.agent === agent && (!sessions || sessions.includes(t.session)));
@@ -1506,22 +1509,59 @@ export class Store extends Model {
 		return holder ? { agent: holder.agent, session: holder.session, standing: "waits" } : most;
 	}
 
-	/** The agent the side bar shows: the one it was set to while it is there, else the agent of the conversation in front, else the main agent. */
-	get scopedAgent(): AgentInfo | undefined {
-		return (this.sidebarAgent ? this.agent(this.sidebarAgent) : undefined) ?? (this.active?.kind === "chat" ? this.agent(this.active.agent) : undefined) ?? this.agents.find((a) => a.main) ?? this.agents[0];
+	setLens(lens: Lens): void {
+		if (lens === this.lens) return;
+		this.lens = lens;
+		if (typeof bridge.windowLayout !== "function") localStorage.setItem("pine.lens", lens);
+		this.reportLayout();
+		this.touch();
+		void this.refreshWorktrees();
 	}
 
-	/** The side bar lists that agent's conversations, and nothing else changes: the conversation in front stays. */
-	listAgent(id: string): void {
-		this.sidebarAgent = id;
+	toggleLensChip(chip: string): void {
+		if (this.lensChips.has(chip)) this.lensChips.delete(chip);
+		else this.lensChips.add(chip);
 		this.touch();
 	}
 
-	/** The switcher's pick: the side bar shows that agent, with the conversation of its used last in front (its main one when none was). */
-	async showAgent(id: string, session?: string): Promise<void> {
-		this.listAgent(id);
-		const last = (this.conversations.get(id) ?? []).filter((c) => c.tasks && !c.session.endsWith("~u")).sort((x, y) => y.last - x.last)[0];
-		await this.openTab(id, session ?? last?.session ?? "main");
+	pickLensChip(among: string[], chip: string | undefined): void {
+		for (const other of among) this.lensChips.delete(other);
+		if (chip) this.lensChips.add(chip);
+		this.touch();
+	}
+
+	filterLensAgent(id: string | undefined): void {
+		this.lensAgent = id;
+		this.touch();
+	}
+
+	filterLensRepo(repo: string | undefined): void {
+		this.lensRepo = repo;
+		this.touch();
+	}
+
+	async refreshWorktrees(): Promise<void> {
+		if (this.worktreesLoading || (this.lens !== "worktrees" && this.lens !== "projects")) return;
+		this.worktreesLoading = true;
+		try {
+			const holders = new Map<string, { agent: string; session: string }>();
+			for (const [agent, list] of this.conversations) for (const c of list) if (c.worktree && !holders.has(c.worktree.path)) holders.set(c.worktree.path, { agent, session: c.session });
+			const read = await Promise.all([...holders].map(async ([path, h]) => ({ path, info: (await api.worktree(h.agent, h.session).catch(() => undefined))?.worktree })));
+			const next = new Map<string, WorktreeInfo>();
+			for (const { path, info } of read) {
+				const known = info ?? this.worktrees.get(path);
+				if (known) next.set(path, known);
+			}
+			this.worktrees = next;
+		} finally {
+			this.worktreesLoading = false;
+		}
+		this.touch();
+	}
+
+	async openWorktree(agent: string, session: string): Promise<void> {
+		await this.openTab(agent, session);
+		if (this.active?.kind === "chat" && this.active.agent === agent && this.active.session === session) await this.worktreeMenu(this.active);
 	}
 
 	/** Whether an agent is at work in a conversation, open in a tab or not. */
@@ -1932,7 +1972,7 @@ export class Store extends Model {
 		if (!tab) return;
 		this.active = tab;
 		tab.unread = false;
-		if (tab.kind === "chat") ((this.chatLast = tab), (this.sidebarAgent = tab.agent), this.ended.delete(`${tab.agent}:${tab.session}`));
+		if (tab.kind === "chat") ((this.chatLast = tab), this.ended.delete(`${tab.agent}:${tab.session}`));
 		this.placeNoModelNotice(tab);
 		this.place(tab);
 		this.dock = dock.setFront(this.dock, tab.item);
@@ -1973,6 +2013,7 @@ export class Store extends Model {
 				dock: arranged,
 				widths: { ...this.widths },
 				folded: [...this.folded],
+				lens: this.lens,
 			};
 			this.tabsSaved = bridge.windowLayout(snapshot).catch(() => {});
 		} else {
@@ -2749,6 +2790,7 @@ export class Store extends Model {
 			}),
 		);
 		this.touch();
+		void this.refreshWorktrees();
 	}
 
 	async refreshTaints(): Promise<void> {
