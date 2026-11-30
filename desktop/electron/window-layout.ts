@@ -55,6 +55,7 @@ export interface WindowLayout {
 	widths: WindowWidths;
 	folded: string[];
 	lens?: string;
+	pinned?: string[];
 }
 
 /** An item of a kept arrangement: a conversation, or one of the two panes. */
@@ -68,7 +69,7 @@ export function cleanDockItem(raw: unknown): DockItem | undefined {
 }
 
 /** Chrome-only layout preserved as the fallback when reopening after all windows are closed. */
-export type ChromeLayout = Pick<WindowLayout, "sidebar" | "aside" | "view" | "order" | "widths" | "folded" | "lens">;
+export type ChromeLayout = Pick<WindowLayout, "sidebar" | "aside" | "view" | "order" | "widths" | "folded" | "lens" | "pinned">;
 
 /** Options for opening a new desktop window via `bridge.newWindow`. */
 export interface NewWindowOptions {
@@ -172,6 +173,7 @@ export function cleanWindowLayout(raw: unknown): WindowLayout | undefined {
 	const order = cleanOrder(r.order);
 	const dock = cleanSaved(r.dock, cleanDockItem);
 	const lens = typeof r.lens === "string" && LENSES.has(r.lens) ? r.lens : undefined;
+	const pinned = cleanFolded(r.pinned);
 	return {
 		...(host ? { host } : {}),
 		tabs,
@@ -186,6 +188,7 @@ export function cleanWindowLayout(raw: unknown): WindowLayout | undefined {
 		widths: cleanWidths(r.widths),
 		folded: cleanFolded(r.folded),
 		...(lens ? { lens } : {}),
+		...(pinned.length ? { pinned } : {}),
 	};
 }
 
@@ -195,6 +198,7 @@ export function cleanChromeLayout(raw: unknown): ChromeLayout | undefined {
 	const r = raw as Record<string, unknown>;
 	const order = cleanOrder(r.order);
 	const lens = typeof r.lens === "string" && LENSES.has(r.lens) ? r.lens : undefined;
+	const pinned = cleanFolded(r.pinned);
 	return {
 		sidebar: r.sidebar !== false,
 		aside: r.aside === true,
@@ -203,6 +207,7 @@ export function cleanChromeLayout(raw: unknown): ChromeLayout | undefined {
 		widths: cleanWidths(r.widths),
 		folded: cleanFolded(r.folded),
 		...(lens ? { lens } : {}),
+		...(pinned.length ? { pinned } : {}),
 	};
 }
 
@@ -216,6 +221,7 @@ export function chromeOf(layout: WindowLayout): ChromeLayout {
 		widths: { ...layout.widths },
 		folded: [...layout.folded],
 		...(layout.lens ? { lens: layout.lens } : {}),
+		...(layout.pinned?.length ? { pinned: [...layout.pinned] } : {}),
 	};
 }
 

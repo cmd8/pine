@@ -345,7 +345,7 @@ export const LensWorktreesEmpty: Story = {
 	render: () => <Side lens="worktrees" conversations={{ main: [said("main", 2)] }} />,
 	play: async () => {
 		await waitFor(() => expect(document.querySelector("[data-slot=lens-empty]")).not.toBeNull());
-		await expect(document.querySelector("[data-slot=lens-actions]")).not.toBeNull();
+		await expect(document.querySelector("[data-actions=lens]")).not.toBeNull();
 	},
 };
 

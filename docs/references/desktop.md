@@ -161,17 +161,19 @@ Drag the edge to resize; `⌘B` hides it.
 
 **Lenses.** The lens bar above the agent switcher picks what the side bar lists. `Agents` is the
 side bar as described here, one agent at a time, and the lens a window starts with. The other
-lenses list across all agents: each has chips under the bar that make its list shorter, and a `+`
-at the head of its list that makes a new one of what it lists. Search, Events, Settings, the Manual
+lenses list across all agents: each has chips under the bar that make its list shorter, and the `+`
+before Search makes a new one of what it lists. Search is named for the lens (Search projects). Events, Settings, the Manual
 and the machine at the foot are the same in every lens. Each window keeps its lens.
 
 | Lens | What it shows | Its chips | Its `+` |
 |---|---|---|---|
-| `Agents` | One agent, picked in the agent switcher, with its conversations and groups | None | The `+` at the head of the conversations (below) |
+| `Agents` | One agent, picked in the agent switcher, with its conversations and groups | None | The `+` before Search (below) |
 | `All` | Every conversation of every agent that something was said in, by time: Pinned, Today, Yesterday, This week, Earlier. Each row has its agent's avatar | One agent; `Unread` (needs you, failed or a new answer), `Working`, `Pinned` | New conversation…: with the agent of the chip, else with one you pick |
 | `Projects` | Conversations by folder. A repository's worktrees are under it, each with its conversations. Conversations in no folder are not listed here | One agent; `Has worktree` | Open a folder…: a conversation in a folder you pick, with the agent of the chip, else one you pick |
 | `Worktrees` | The worktrees conversations work in, by repository, each with its conversations under it. A click on a worktree offers to merge, update or discard it | One repository | New conversation in a worktree: of the repository of the chip, else of one you pick |
 | `Automations` | Sources, schedules and routes with whom each wakes, when a source last reported and when a schedule runs next; a click opens it. Recently woke: the conversations they wake, the newest first | `All`, `Sources`, `Schedules`, `Routes` | New source…, New schedule…, New route…: the dialogs of Settings > Events |
+
+A right click on a project or a worktree pins it: it goes first in its list and has a star. The pin is kept with the window.
 
 **Other agents' activity.** Right under the switcher, a section, Other agents (its title folds it),
 gives each other agent that needs something a line: its name, what it needs and its mark. A click opens its conversation that needs it. Three
@@ -195,7 +197,7 @@ The marks of a run that ended are kept while the window is open; reloading it cl
 | **Remove…** | Not the main agent; asks whether to keep its folder |
 | New agent… | Name, instructions, model; its conversation opens in a tab |
 
-| At the head of the conversations (Conversations) | What it does |
+| The `+` before Search | What it does |
 |---|---|
 | `+` New conversation, Open a folder…, New Group… | For the agent shown: a new conversation; one in a folder you pick; an empty group |
 | `+` Sort by Last Used, Name | The order of its conversations and groups |
@@ -205,7 +207,7 @@ A conversation's right click: Open, Pin, Rename, Branch, Move to Group…, Open 
 go within seconds.
 
 **Groups of conversations** ([agents.md](agents.md#groups-of-conversations)): New Group… is in the
-`+` menu at the head of the conversations. The agent's own conversation and its branches are in no
+`+` menu before Search. The agent's own conversation and its branches are in no
 group: they stay at the top. Drag a conversation onto a group, or among the conversations in no group to take it out; its
 branches go along. Without a mouse: Move to Group…, or `Move conversation to group` in the palette
 (`/group`). A group's Remove Group… asks, then removes the group and all its conversations for good.
@@ -218,11 +220,11 @@ side bar. With no tab open, `⌘W` closes the window. Close Others and the like 
 for your answer, and an approval with no tab open opens the agent's main conversation.
 
 **With the keyboard.** In the side bar, Tab moves from the lens bar (arrows move in it, Enter or
-Space picks a lens) to the agent switcher, or in another lens its chips, then Search, the `+` at the
-head of the conversations, then the conversations: the agent's own one, each group, the rest.
+Space picks a lens) to the agent switcher, or in another lens its chips, then the `+` and
+Search, then the conversations: the agent's own one, each group, the rest.
 Arrows move and Enter opens. A row of tabs is one Tab stop (arrows, then Enter or Space). A row's
 buttons (a group's `+`, remove) show on hover or keyboard focus, always in a narrow window, and are
-Tab stops after their row. The `+` at the head of the conversations always shows.
+Tab stops after their row. The `+` before Search always shows.
 
 **A conversation.** An empty one shows its agent: purpose, model, mode, whom it delegates to, and
 its skills, sources, schedules and MCP servers. Each turn's work (tool calls, thoughts, sub-tasks)

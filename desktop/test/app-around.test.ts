@@ -49,12 +49,12 @@ const agentAction = async (action: string) => {
 /** What can be done with the conversations the side bar lists, from the menu of the `+` at the head of their list. */
 const CONVERSATIONS_MENU = "[data-slot=dropdown-menu-content]:has([data-agent-action=recent])";
 const conversationsAction = async (action: string) => {
-	await page.click("[data-slot=sidebar] [data-slot=conversations-actions]");
+	await page.click("[data-slot=sidebar] [data-actions=conversations]");
 	await page.click(`${CONVERSATIONS_MENU} [data-agent-action=${action}]`);
 };
 /** The actions the menu at the head of the list of conversations offers, opened and closed again. */
 const conversationsActions = async (): Promise<string[]> => {
-	await page.click("[data-slot=sidebar] [data-slot=conversations-actions]");
+	await page.click("[data-slot=sidebar] [data-actions=conversations]");
 	await sees(`${CONVERSATIONS_MENU} [data-agent-action]`);
 	const all = await page.$$eval(`${CONVERSATIONS_MENU} [data-agent-action]`, (els: Element[]) => els.map((e) => `${e.getAttribute("data-agent-action")}${e.getAttribute("aria-checked") === "true" ? " ✓" : ""}`));
 	await page.keyboard.press("Escape");
@@ -100,7 +100,7 @@ const lens = async (name: string) => {
 const chip = (id: string) => `[data-slot=sidebar] [data-slot=lens-chips] [data-chip=${id}]`;
 const lensRows = (): Promise<string[]> => page.$$eval(`${LENS_LIST} [data-slot=sidebar-menu-item][data-session]`, (els: Element[]) => els.map((e) => `${e.getAttribute("data-agent")}:${e.getAttribute("data-session")}`));
 const lensAction = async (action: string) => {
-	await page.click("[data-slot=sidebar] [data-slot=lens-actions]");
+	await page.click("[data-slot=sidebar] [data-actions=lens]");
 	await page.click(`[data-slot=dropdown-menu-content] [data-lens-action=${action}]`);
 };
 const folderAsked = (): Promise<string[]> => app.evaluate(() => (globalThis as any).quiet.dialogs.map((d: { title?: string }) => d.title ?? ""));
@@ -302,14 +302,14 @@ test("a conversation is opened from the side bar with the keyboard alone, and so
 	await page.waitForFunction(() => document.activeElement?.getAttribute("data-slot") === "agent-switcher");
 	// Its conversations come after it, the search and the action at the head of their list, named for the agent:
 	// Tab goes in, the arrows move, Enter opens.
-	const at = () => page.evaluate(() => ({ role: document.activeElement?.getAttribute("role"), session: document.activeElement?.getAttribute("data-session"), slot: document.activeElement?.getAttribute("data-slot"), label: document.activeElement?.getAttribute("aria-label") ?? "" }));
-	const passed: Array<{ slot?: string | null; label: string }> = [];
+	const at = () => page.evaluate(() => ({ role: document.activeElement?.getAttribute("role"), session: document.activeElement?.getAttribute("data-session"), slot: document.activeElement?.getAttribute("data-slot"), actions: document.activeElement?.getAttribute("data-actions"), label: document.activeElement?.getAttribute("aria-label") ?? "" }));
+	const passed: Array<{ slot?: string | null; actions?: string | null; label: string }> = [];
 	for (let i = 0; i < 8 && (await at()).role !== "option"; i++) {
 		await page.keyboard.press("Tab");
 		passed.push(await at());
 	}
 	assert.equal((await at()).role, "option");
-	assert.ok(passed.some((p) => p.slot === "conversations-actions" && p.label.includes("scout")), JSON.stringify(passed));
+	assert.ok(passed.some((p) => p.actions === "conversations" && p.label.includes("scout")), JSON.stringify(passed));
 	for (let i = 0; i < 6 && (await at()).session !== "main"; i++) await page.keyboard.press("ArrowDown");
 	assert.equal((await at()).session, "main");
 	await page.keyboard.press("Enter");
@@ -405,7 +405,7 @@ test("what another agent calls for has a line of its own under the switcher, whi
 test("the lens bar leaves the agent's side bar as it is and adds the All lens: every agent's conversations by time, which its chips narrow and its + adds to", async () => {
 	await showAgent("main");
 	await sees(`${LENS_BAR}[data-lens=agents] [data-lens=agents][aria-selected=true]`);
-	await sees("[data-slot=sidebar] [data-slot=conversations-actions]");
+	await sees("[data-slot=sidebar] [data-actions=conversations]");
 	assert.ok((await api("POST", "/agents/scout/prompt", { prompt: mockMsg([{ text: "quiet answer" }], "QUIET "), session: "hushed" })).ok);
 	await sees(`[data-slot=sidebar] [data-agent-activity] [data-activity=scout][data-standing=unread]`);
 	await lens("all");
@@ -448,6 +448,11 @@ test("the other lenses: Projects groups conversations by folder and opens one, W
 	await lens("projects");
 	const project = `${LENS_LIST} [data-slot=project][data-folder="${kept}"]`;
 	await sees(`${project}[data-state=open] ${lineOf("in-folder")}`);
+	await noteMenus();
+	assert.deepEqual(await offered(page.locator(`${project} [data-slot=collapsible-trigger]`), "pin"), ["pin"]);
+	await sees(`${project}[data-pinned]`);
+	await offered(page.locator(`${project} [data-slot=collapsible-trigger]`), "pin");
+	await page.waitForSelector(`${project}[data-pinned]`, { state: "detached" });
 	await page.click(`${project} [data-slot=collapsible-trigger]`);
 	await sees(`${project}[data-state=closed]`);
 	assert.equal(await page.locator(`${project} ${lineOf("in-folder")}`).count(), 0);

@@ -450,6 +450,7 @@ export class Store extends Model {
 	pendingFind?: { key: string; query: string };
 	/** Groups of conversations folded away in the side bar ("agent:group:name"). */
 	folded = new Set<string>(JSON.parse(localStorage.getItem("pine.folded") ?? "[]"));
+	lensPins = new Set<string>(JSON.parse(localStorage.getItem("pine.lensPins") ?? "[]"));
 	/** Whether the side bar shows as a column in a wide window. Kept like its width, so that it is after a restart as it was left. */
 	sidebar = localStorage.getItem("pine.sidebar") !== "hidden";
 	/** Which part of the side panel is in front (its files, the browser, the terminal...). */
@@ -616,6 +617,7 @@ export class Store extends Model {
 			this.sidebar = chrome.sidebar !== false;
 			this.widths = { ...chrome.widths };
 			this.folded = new Set(chrome.folded);
+			this.lensPins = new Set(chrome.pinned ?? []);
 			this.lens = storedLens(chrome.lens);
 		}
 		// Whether the event stream is up: a page loaded anew is not told it by an event.
@@ -1474,6 +1476,14 @@ export class Store extends Model {
 		this.ask_("find");
 	}
 
+	toggleLensPin(key: string): void {
+		if (this.lensPins.has(key)) this.lensPins.delete(key);
+		else this.lensPins.add(key);
+		if (typeof bridge.windowLayout !== "function") localStorage.setItem("pine.lensPins", JSON.stringify([...this.lensPins]));
+		this.reportLayout();
+		this.touch();
+	}
+
 	toggleFold(key: string): void {
 		if (this.folded.has(key)) this.folded.delete(key);
 		else this.folded.add(key);
@@ -2044,6 +2054,7 @@ export class Store extends Model {
 				widths: { ...this.widths },
 				folded: [...this.folded],
 				lens: this.lens,
+				...(this.lensPins.size ? { pinned: [...this.lensPins] } : {}),
 			};
 			this.tabsSaved = bridge.windowLayout(snapshot).catch(() => {});
 		} else {

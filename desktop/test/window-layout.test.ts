@@ -385,3 +385,12 @@ test("a window's lens is kept when it is one of the five, in its layout and in w
 	assert.ok(layout);
 	assert.equal(chromeOf(layout).lens, "projects");
 });
+
+test("what is pinned in the lenses is kept with a window's layout and in what the next window starts from, and left out when nothing is", () => {
+	const tabs = [{ agent: "main", session: "main" }];
+	assert.equal(Object.hasOwn(cleanWindowLayout({ tabs }) ?? {}, "pinned"), false);
+	assert.deepEqual(cleanChromeLayout({ pinned: ["project:/dev/pine", "", "project:/dev/pine"] })?.pinned, ["project:/dev/pine"]);
+	const layout = cleanWindowLayout({ tabs, pinned: ["worktree:/dev/pine/.pine/worktrees/x"] });
+	assert.ok(layout);
+	assert.deepEqual(chromeOf(layout).pinned, ["worktree:/dev/pine/.pine/worktrees/x"]);
+});

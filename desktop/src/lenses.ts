@@ -8,6 +8,8 @@ export const DEFAULT_LENS: Lens = "agents";
 
 export const LENS_LABEL: Record<Lens, string> = { all: "All", projects: "Projects", worktrees: "Worktrees", agents: "Agents", automations: "Automations" };
 
+export const LENS_NOUN: Record<Lens, string> = { agents: "conversations", all: "conversations", projects: "projects", worktrees: "worktrees", automations: "automations" };
+
 export const LENS_ABOUT: Record<Lens, string> = {
 	all: "Every conversation of every agent, by time",
 	projects: "Conversations by folder, with each repository's worktrees",

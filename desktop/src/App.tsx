@@ -22,7 +22,8 @@ import { type AgentInfo, api, type Conversation as Conv } from "./api.ts";
 import { bridge } from "./bridge.ts";
 import { CodePanel } from "./CodePanel.tsx";
 import { COMMANDS } from "./commands.ts";
-import { LensFilters, LensList } from "./Lenses.tsx";
+import { LensAddItems, LensFilters, lensAddAbout, LensList } from "./Lenses.tsx";
+import { LENS_NOUN } from "./lenses.ts";
 import { TabMenu, type TabMenuAction } from "@/components/tab-menu";
 import { contextMenu } from "@/components/page-menu";
 import { Conversation } from "./Conversation.tsx";
@@ -55,7 +56,7 @@ import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTi
 import { Kbd } from "@/components/ui/kbd";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Card, CardContent, CardFooter, CardHeader } from "@/components/ui/card";
-import { Sidebar as SidebarRoot, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupAction, SidebarGroupLabel, SidebarHeader, SidebarMenu, SidebarMenuAction, SidebarMenuBadge, SidebarMenuButton, SidebarMenuItem, SidebarProvider, SidebarTrigger, useSidebar } from "@/components/ui/sidebar";
+import { Sidebar as SidebarRoot, SidebarContent, SidebarFooter, SidebarGroup, SidebarHeader, SidebarMenu, SidebarMenuAction, SidebarMenuBadge, SidebarMenuButton, SidebarMenuItem, SidebarProvider, SidebarTrigger, useSidebar } from "@/components/ui/sidebar";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { Pulse } from "@/components/pulse";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -561,39 +562,47 @@ function Conversations({ a }: { a: AgentInfo }) {
  * The head of the list of conversations, as shadcn labels a group of its sidebar and gives it an action: its label,
  * and a `+` whose menu starts a conversation, one in a folder or a group, and sorts the list.
  */
-function ConversationsHead({ a }: { a: AgentInfo }) {
+function ConversationsItems({ a }: { a: AgentInfo }) {
 	const s = store;
 	const byName = s.groups.get(a.id)?.order === "name";
-	const label = `Conversations with ${a.id}: new, folder, group, sort`;
 	const pickFolder = async () => {
 		const dir = await s.chooseFolder(`Choose a folder for a conversation with ${a.id}`);
 		if (dir) await s.openFolder(dir, a.id);
 	};
 	return (
 		<>
-			<SidebarGroupLabel>Conversations</SidebarGroupLabel>
-			<DropdownMenu>
-				<HoverTooltip>
-					<TooltipTrigger render={<DropdownMenuTrigger render={<SidebarGroupAction data-slot="conversations-actions" className="[-webkit-app-region:no-drag] aria-expanded:bg-sidebar-accent" aria-label={label} />} />}><PlusIcon /></TooltipTrigger>
-					<TooltipContent>{label}</TooltipContent>
-				</HoverTooltip>
-				<DropdownMenuContent align="end" className="w-fit min-w-56">
-					<DropdownMenuGroup>
-						<DropdownMenuItem data-agent-action="new" onClick={() => void s.newConversation(a.id)}><PlusIcon />New conversation with {a.id}</DropdownMenuItem>
-						<DropdownMenuItem data-agent-action="folder" onClick={() => void pickFolder()}><FolderIcon />Open a folder with {a.id}…</DropdownMenuItem>
-						<DropdownMenuItem data-agent-action="group" onClick={() => void s.newGroup(a.id)}><FolderPlusIcon />New Group…</DropdownMenuItem>
-					</DropdownMenuGroup>
-					<DropdownMenuSeparator />
-					<DropdownMenuGroup>
-						<DropdownMenuLabel>Sort by</DropdownMenuLabel>
-						<DropdownMenuRadioGroup value={byName ? "name" : "recent"} onValueChange={(order: string) => void s.sortConversations(a.id, order === "name" ? "name" : "recent")}>
-							<DropdownMenuRadioItem value="recent" closeOnClick data-agent-action="recent">Last Used</DropdownMenuRadioItem>
-							<DropdownMenuRadioItem value="name" closeOnClick data-agent-action="name">Name</DropdownMenuRadioItem>
-						</DropdownMenuRadioGroup>
-					</DropdownMenuGroup>
-				</DropdownMenuContent>
-			</DropdownMenu>
+			<DropdownMenuGroup>
+				<DropdownMenuItem data-agent-action="new" onClick={() => void s.newConversation(a.id)}><PlusIcon />New conversation with {a.id}</DropdownMenuItem>
+				<DropdownMenuItem data-agent-action="folder" onClick={() => void pickFolder()}><FolderIcon />Open a folder with {a.id}…</DropdownMenuItem>
+				<DropdownMenuItem data-agent-action="group" onClick={() => void s.newGroup(a.id)}><FolderPlusIcon />New Group…</DropdownMenuItem>
+			</DropdownMenuGroup>
+			<DropdownMenuSeparator />
+			<DropdownMenuGroup>
+				<DropdownMenuLabel>Sort by</DropdownMenuLabel>
+				<DropdownMenuRadioGroup value={byName ? "name" : "recent"} onValueChange={(order: string) => void s.sortConversations(a.id, order === "name" ? "name" : "recent")}>
+					<DropdownMenuRadioItem value="recent" closeOnClick data-agent-action="recent">Last Used</DropdownMenuRadioItem>
+					<DropdownMenuRadioItem value="name" closeOnClick data-agent-action="name">Name</DropdownMenuRadioItem>
+				</DropdownMenuRadioGroup>
+			</DropdownMenuGroup>
 		</>
+	);
+}
+
+function SidebarAdd({ a }: { a?: AgentInfo }) {
+	const s = store;
+	const own = s.lens === "agents";
+	if (own && !a) return null;
+	const label = own && a ? `Conversations with ${a.id}: new, folder, group, sort` : lensAddAbout();
+	return (
+		<DropdownMenu>
+			<HoverTooltip>
+				<TooltipTrigger render={<DropdownMenuTrigger render={<SidebarMenuButton data-actions={own ? "conversations" : "lens"} className="w-8 flex-none aria-expanded:bg-sidebar-accent" aria-label={label} />} />}><PlusIcon /></TooltipTrigger>
+				<TooltipContent>{label}</TooltipContent>
+			</HoverTooltip>
+			<DropdownMenuContent align="start" className="w-fit min-w-56">
+				{own && a ? <ConversationsItems a={a} /> : <DropdownMenuGroup><LensAddItems /></DropdownMenuGroup>}
+			</DropdownMenuContent>
+		</DropdownMenu>
 	);
 }
 
@@ -694,12 +703,13 @@ export function Sidebar() {
 				<ScrollArea className="flex min-h-0 flex-1 flex-col *:data-[slot=scroll-area-viewport]:scroll-fade *:data-[slot=scroll-area-scrollbar]:opacity-0 *:data-[slot=scroll-area-scrollbar]:transition-opacity *:data-[slot=scroll-area-scrollbar]:data-hovering:opacity-100 *:data-[slot=scroll-area-scrollbar]:data-scrolling:opacity-100">
 					<SidebarGroup className="pt-1 pb-0">
 						<SidebarMenu>
-							<SidebarMenuItem className="[-webkit-app-region:no-drag]">
-								<HoverTooltip><TooltipTrigger render={<SidebarMenuButton onClick={() => void s.command("palette")} />}><SearchIcon /><span className="min-w-0 flex-1">Search</span><Kbd>{shortcut("⌘K")}</Kbd></TooltipTrigger><TooltipContent>Find a conversation by name or content, or a command, an agent or a settings page</TooltipContent></HoverTooltip>
+							<SidebarMenuItem className="flex items-center gap-1 [-webkit-app-region:no-drag]">
+								<SidebarAdd a={scoped} />
+								<HoverTooltip><TooltipTrigger render={<SidebarMenuButton data-slot="sidebar-search" className="min-w-0" onClick={() => void s.command("palette")} />}><SearchIcon /><span className="min-w-0 flex-1 truncate">Search {LENS_NOUN[s.lens]}</span></TooltipTrigger><TooltipContent>Find a conversation by name or content, or a command, an agent or a settings page<Kbd>{shortcut("⌘K")}</Kbd></TooltipContent></HoverTooltip>
 							</SidebarMenuItem>
 						</SidebarMenu>
 					</SidebarGroup>
-					{s.lens !== "agents" ? <div data-slot="lens-list" data-lens={s.lens} className="flex flex-col"><LensList /></div> : scoped ? <SidebarGroup className="gap-1" data-slot="sidebar-agent-conversations" data-agent={scoped.id}><ConversationsHead a={scoped} />{s.conversations.has(scoped.id) ? <AgentConversations a={scoped} /> : <AgentConversations skeleton />}</SidebarGroup> : null}
+					{s.lens !== "agents" ? <div data-slot="lens-list" data-lens={s.lens} className="flex flex-col"><LensList /></div> : scoped ? <SidebarGroup className="gap-1" data-slot="sidebar-agent-conversations" data-agent={scoped.id}>{s.conversations.has(scoped.id) ? <AgentConversations a={scoped} /> : <AgentConversations skeleton />}</SidebarGroup> : null}
 				</ScrollArea>
 			</SidebarContent>
 			<SidebarFooter className="gap-0">

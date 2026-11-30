@@ -1,14 +1,13 @@
-import { ClockIcon, FolderClosedIcon, FolderIcon, FolderOpenIcon, GitBranchIcon, type LucideIcon, MailIcon, PlusIcon, RadarIcon, RssIcon, SendIcon, WaypointsIcon } from "lucide-react";
+import { ClockIcon, FolderClosedIcon, FolderIcon, FolderOpenIcon, GitBranchIcon, type LucideIcon, MailIcon, PlusIcon, RadarIcon, RssIcon, SendIcon, StarIcon, WaypointsIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { Listbox } from "@ui-sdk/react/listbox";
 import { cn } from "cn";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
-import { SidebarGroup, SidebarGroupAction, SidebarGroupLabel, SidebarMenu, SidebarMenuBadge, SidebarMenuButton, SidebarMenuItem } from "@/components/ui/sidebar";
-import { TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { HoverTooltip } from "@/components/hover-tooltip";
+import { SidebarGroup, SidebarGroupLabel, SidebarMenu, SidebarMenuBadge, SidebarMenuButton, SidebarMenuItem } from "@/components/ui/sidebar";
 import { LensChips, type LensScope } from "@/components/lens-bar";
+import { contextMenu } from "@/components/page-menu";
 import { StatusMark } from "@/components/status-mark";
 import { api, type SourceInfo } from "./api.ts";
 import { AgentConversations, ConversationRow, INDENT } from "./App.tsx";
@@ -18,23 +17,6 @@ import { store, useModel } from "./model.ts";
 import { ago, baseName, oneLine, plural, tilde, until } from "./text.ts";
 import { goTo, LISTS, openThing, routeSaid, subscriber, whenShort } from "./things.ts";
 import { useLoad } from "./use-load.ts";
-
-function LensHead({ label, about, children }: { label: string; about: string; children: ReactNode }) {
-	return (
-		<>
-			<SidebarGroupLabel>{label}</SidebarGroupLabel>
-			<DropdownMenu>
-				<HoverTooltip>
-					<TooltipTrigger render={<DropdownMenuTrigger render={<SidebarGroupAction data-slot="lens-actions" className="[-webkit-app-region:no-drag] aria-expanded:bg-sidebar-accent" aria-label={about} />} />}><PlusIcon /></TooltipTrigger>
-					<TooltipContent>{about}</TooltipContent>
-				</HoverTooltip>
-				<DropdownMenuContent align="end" className="w-fit min-w-56">
-					<DropdownMenuGroup>{children}</DropdownMenuGroup>
-				</DropdownMenuContent>
-			</DropdownMenu>
-		</>
-	);
-}
 
 function lensEntries(): Entry[] {
 	const s = store;
@@ -94,18 +76,8 @@ function AllLens({ entries }: { entries: Entry[] }) {
 		return standing === "working" ? chips.has("working") : standing !== undefined && chips.has("unread");
 	});
 	const { pinned, days } = timeline(shown, Date.now());
-	const agent = s.lensAgent;
-	const converse = async () => {
-		const picked = await s.whichAgent("New conversation with", agent);
-		if (picked) await s.newConversation(picked);
-	};
 	return (
 		<>
-			<SidebarGroup className="pb-0" data-slot="lens-head">
-				<LensHead label="Conversations" about={agent ? `Conversations: new with ${agent}` : "Conversations: new with an agent you pick"}>
-					<DropdownMenuItem data-lens-action="conversation" onClick={() => void converse()}><PlusIcon />{agent ? `New conversation with ${agent}` : "New conversation…"}</DropdownMenuItem>
-				</LensHead>
-			</SidebarGroup>
 			{shown.length ? null : <LensEmpty title="No conversations">{entries.length ? "None matches the filters above." : "What you say to an agent shows here, the newest first."}</LensEmpty>}
 			{pinned.length ? <LensSection name="pinned" label="Pinned"><EntryRows label="Pinned conversations" entries={pinned} /></LensSection> : null}
 			{days.map(({ day, entries: rows }) => <LensSection key={day} name={day} label={DAY_LABEL[day]}><EntryRows label={`Conversations, ${DAY_LABEL[day].toLowerCase()}`} entries={rows} /></LensSection>)}
@@ -113,16 +85,30 @@ function AllLens({ entries }: { entries: Entry[] }) {
 	);
 }
 
+const projectPin = (folder: string) => `project:${folder}`;
+
+const worktreePin = (path: string) => `worktree:${path}`;
+
+async function pinMenu(key: string): Promise<void> {
+	const picked = await contextMenu([{ id: "pin", label: store.lensPins.has(key) ? "Unpin" : "Pin" }]);
+	if (picked === "pin") store.toggleLensPin(key);
+}
+
+function pinnedFirst<T>(rows: T[], key: (row: T) => string): T[] {
+	return [...rows].sort((x, y) => Number(store.lensPins.has(key(y))) - Number(store.lensPins.has(key(x))));
+}
+
 function WorktreeLine({ group, inset = 0 }: { group: WorktreeGroup; inset?: number }) {
 	const s = store;
 	const info = s.worktrees.get(group.path);
 	const holder = group.entries[0];
+	const pinned = s.lensPins.has(worktreePin(group.path));
 	const stand = info ? (info.gone ? "its folder is gone" : `${plural(info.ahead, "commit")} ahead of ${info.base}${info.behind ? `, ${info.behind} behind` : ""}${info.dirty ? `, ${plural(info.dirty, "file")} not committed` : ""}`) : `made from ${group.base}`;
 	return (
 		<SidebarMenu>
-			<SidebarMenuItem data-slot="worktree-line" data-worktree={group.branch} className="[-webkit-app-region:no-drag]">
+			<SidebarMenuItem data-slot="worktree-line" data-worktree={group.branch} data-pinned={pinned || undefined} className="[-webkit-app-region:no-drag]" onContextMenu={(e) => (e.preventDefault(), void pinMenu(worktreePin(group.path)))}>
 				<SidebarMenuButton className={INDENT[Math.min(inset, INDENT.length - 1)]} title={`${group.branch} in ${tilde(group.repo)}: ${stand}. Merge, update or discard it`} onClick={() => void s.openWorktree(holder.agent, holder.c.session)}>
-					<GitBranchIcon className="text-faint" />
+					{pinned ? <StarIcon className="text-faint" /> : <GitBranchIcon className="text-faint" />}
 					<code className="min-w-0 flex-1 truncate">{group.branch}</code>
 				</SidebarMenuButton>
 			</SidebarMenuItem>
@@ -137,12 +123,13 @@ function ProjectGroup({ project }: { project: Project }) {
 	const open = !s.folded.has(key);
 	const name = baseName(project.folder);
 	const within = tilde(project.folder).slice(0, -name.length).replace(/\/+$/, "");
-	const Icon = open ? FolderOpenIcon : FolderClosedIcon;
+	const pinned = s.lensPins.has(projectPin(project.folder));
+	const Icon = pinned ? StarIcon : open ? FolderOpenIcon : FolderClosedIcon;
 	return (
-		<div data-slot="project" data-folder={project.folder} data-state={open ? "open" : "closed"} className="flex flex-col gap-1">
+		<div data-slot="project" data-folder={project.folder} data-state={open ? "open" : "closed"} data-pinned={pinned || undefined} className="flex flex-col gap-1">
 			<Collapsible open={open} onOpenChange={() => s.toggleFold(key)}>
 				<SidebarMenu>
-					<SidebarMenuItem className="[-webkit-app-region:no-drag]">
+					<SidebarMenuItem className="[-webkit-app-region:no-drag]" onContextMenu={(e) => (e.preventDefault(), void pinMenu(projectPin(project.folder)))}>
 						<CollapsibleTrigger render={<SidebarMenuButton className="pr-8" title={`${project.folder}: ${plural(project.count, "conversation")}`} />}>
 							<Icon className="text-faint" />
 							<span data-slot="project-name" className="truncate">{name}</span>
@@ -154,7 +141,7 @@ function ProjectGroup({ project }: { project: Project }) {
 				<CollapsibleContent>
 					<div className="flex flex-col gap-1">
 						{project.entries.length ? <EntryRows label={`Conversations in ${name}`} entries={project.entries} inset={1} /> : null}
-						{project.worktrees.map((w) => (
+						{pinnedFirst(project.worktrees, (w) => worktreePin(w.path)).map((w) => (
 							<div key={w.path} className="flex flex-col gap-1">
 								<WorktreeLine group={w} inset={1} />
 								<EntryRows label={`Conversations in the worktree ${w.branch}`} entries={w.entries} inset={2} />
@@ -170,17 +157,9 @@ function ProjectGroup({ project }: { project: Project }) {
 function ProjectsLens({ entries }: { entries: Entry[] }) {
 	const s = store;
 	const shown = entries.filter((e) => (!s.lensAgent || e.agent === s.lensAgent) && (!s.lensChips.has("worktree") || e.c.worktree));
-	const listed = projects(shown);
-	const agent = s.lensAgent;
-	const pickFolder = async () => {
-		const dir = await s.chooseFolder(agent ? `Choose a folder for a conversation with ${agent}` : "Choose a folder for a conversation");
-		if (dir) await s.openFolder(dir, agent);
-	};
+	const listed = pinnedFirst(projects(shown), (p) => projectPin(p.folder));
 	return (
 		<SidebarGroup className="gap-1" data-slot="lens-projects">
-			<LensHead label="Projects" about={agent ? `Projects: open a folder with ${agent}` : "Projects: open a folder"}>
-				<DropdownMenuItem data-lens-action="folder" onClick={() => void pickFolder()}><FolderIcon />{agent ? `Open a folder with ${agent}…` : "Open a folder…"}</DropdownMenuItem>
-			</LensHead>
 			{listed.length ? listed.map((p) => <ProjectGroup key={p.folder} project={p} />) : <LensEmpty title="No projects">{projects(entries).length ? "No conversation matches the filters above." : "Open a folder with an agent, and its conversations show here by folder."}</LensEmpty>}
 		</SidebarGroup>
 	);
@@ -192,20 +171,11 @@ function WorktreesLens({ entries }: { entries: Entry[] }) {
 	const repo = s.lensRepo;
 	const shown = all.filter((group) => !repo || group.repo === repo);
 	const repos = [...new Set(shown.map((group) => group.repo))];
-	const inWorktree = async () => {
-		const dir = repo ?? (await s.chooseFolder("Choose a repository for a new conversation in a worktree"));
-		if (dir) await s.openFolder(dir, undefined, true);
-	};
 	return (
 		<>
-			<SidebarGroup className="pb-0" data-slot="lens-head">
-				<LensHead label="Worktrees" about={repo ? `Worktrees: a new conversation in one of ${tilde(repo)}` : "Worktrees: a new conversation in one"}>
-					<DropdownMenuItem data-lens-action="worktree" onClick={() => void inWorktree()}><GitBranchIcon />{repo ? `New conversation in a worktree of ${tilde(repo)}` : "New conversation in a worktree…"}</DropdownMenuItem>
-				</LensHead>
-			</SidebarGroup>
 			{shown.length ? null : <LensEmpty title="No worktrees">Start a conversation in a worktree, and it shows here.</LensEmpty>}
 			{repos.map((dir) => {
-				const rows = shown.filter((group) => group.repo === dir);
+				const rows = pinnedFirst(shown.filter((group) => group.repo === dir), (group) => worktreePin(group.path));
 				return (
 					<LensSection key={dir} name={dir} label={baseName(dir)} count={rows.length}>
 						{rows.map((group) => (
@@ -265,13 +235,6 @@ function AutomationsLens({ entries }: { entries: Entry[] }) {
 	const nothing = !heard.length && !timed.length && !ruled.length;
 	return (
 		<>
-			<SidebarGroup className="pb-0" data-slot="lens-head">
-				<LensHead label="Automations" about="Automations: new source, schedule, route">
-					<DropdownMenuItem data-lens-action="source" onClick={() => openThing({ kind: "source" })}><RadarIcon />New source…</DropdownMenuItem>
-					<DropdownMenuItem data-lens-action="schedule" onClick={() => openThing({ kind: "schedule" })}><ClockIcon />New schedule…</DropdownMenuItem>
-					<DropdownMenuItem data-lens-action="route" onClick={() => openThing({ kind: "route" })}><WaypointsIcon />New route…</DropdownMenuItem>
-				</LensHead>
-			</SidebarGroup>
 			{nothing ? <LensEmpty title="Nothing runs by itself">Add one above, or ask an agent to watch something or to do something at a time: “watch ~/Scans”, “every morning at 7, read my mail”.</LensEmpty> : null}
 			{shows("sources") && heard.length ? (
 				<LensSection name="sources" label="Sources" count={heard.length}>
@@ -298,6 +261,42 @@ function AutomationsLens({ entries }: { entries: Entry[] }) {
 				</LensSection>
 			) : null}
 			{woke.length ? <LensSection name="woke" label="Recently woke"><EntryRows label="Conversations that sources, schedules and routes wake" entries={woke} /></LensSection> : null}
+		</>
+	);
+}
+
+export function lensAddAbout(): string {
+	const s = store;
+	if (s.lens === "all") return s.lensAgent ? `New conversation with ${s.lensAgent}` : "New conversation with an agent you pick";
+	if (s.lens === "projects") return s.lensAgent ? `Open a folder with ${s.lensAgent}` : "Open a folder";
+	if (s.lens === "worktrees") return s.lensRepo ? `New conversation in a worktree of ${tilde(s.lensRepo)}` : "New conversation in a worktree";
+	return "New source, schedule or route";
+}
+
+export function LensAddItems() {
+	const s = store;
+	const agent = s.lensAgent;
+	const repo = s.lensRepo;
+	const converse = async () => {
+		const picked = await s.whichAgent("New conversation with", agent);
+		if (picked) await s.newConversation(picked);
+	};
+	const pickFolder = async () => {
+		const dir = await s.chooseFolder(agent ? `Choose a folder for a conversation with ${agent}` : "Choose a folder for a conversation");
+		if (dir) await s.openFolder(dir, agent);
+	};
+	const inWorktree = async () => {
+		const dir = repo ?? (await s.chooseFolder("Choose a repository for a new conversation in a worktree"));
+		if (dir) await s.openFolder(dir, undefined, true);
+	};
+	if (s.lens === "all") return <DropdownMenuItem data-lens-action="conversation" onClick={() => void converse()}><PlusIcon />{agent ? `New conversation with ${agent}` : "New conversation…"}</DropdownMenuItem>;
+	if (s.lens === "projects") return <DropdownMenuItem data-lens-action="folder" onClick={() => void pickFolder()}><FolderIcon />{agent ? `Open a folder with ${agent}…` : "Open a folder…"}</DropdownMenuItem>;
+	if (s.lens === "worktrees") return <DropdownMenuItem data-lens-action="worktree" onClick={() => void inWorktree()}><GitBranchIcon />{repo ? `New conversation in a worktree of ${tilde(repo)}` : "New conversation in a worktree…"}</DropdownMenuItem>;
+	return (
+		<>
+			<DropdownMenuItem data-lens-action="source" onClick={() => openThing({ kind: "source" })}><RadarIcon />New source…</DropdownMenuItem>
+			<DropdownMenuItem data-lens-action="schedule" onClick={() => openThing({ kind: "schedule" })}><ClockIcon />New schedule…</DropdownMenuItem>
+			<DropdownMenuItem data-lens-action="route" onClick={() => openThing({ kind: "route" })}><WaypointsIcon />New route…</DropdownMenuItem>
 		</>
 	);
 }
