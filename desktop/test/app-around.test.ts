@@ -935,10 +935,16 @@ test("a conversation moves into a worktree of its folder: the chip names the bra
 	await sees("[data-slot=command-item][data-value=merge]");
 	await page.keyboard.press("Escape");
 	await page.waitForSelector("[data-slot=command-item][data-value=merge]", { state: "detached" });
-	await page.click(chip("worktree"));
-	await until(() => page.locator(`${LENS_LIST} [data-slot=project]`).count(), (n) => n === 1, "Has worktree does not leave the one project with a worktree");
+	await page.click(chip("pinned-projects"));
+	await sees(`${LENS_LIST} [data-slot=lens-empty]`);
+	await page.click(chip("pinned-projects"));
+	await noteMenus();
+	await offered(page.locator(`${project} [data-slot=worktree-line][data-worktree="${branch}"] [data-slot=sidebar-menu-button]`), "pin");
+	await page.click(chip("pinned-projects"));
+	await sees(`${project} [data-slot=worktree-line][data-worktree="${branch}"][data-pinned]`);
 	await shot("16-lens-projects");
-	await page.click(chip("worktree"));
+	await page.click(chip("pinned-projects"));
+	await offered(page.locator(`${project} [data-slot=worktree-line][data-worktree="${branch}"] [data-slot=sidebar-menu-button]`), "pin");
 	await lens("agents");
 	await page.click(`${panel} [data-action=worktree]`);
 	// What it offers is asked in a dialog that a stray click does not answer (discarding is among it); merging is the first, which Enter takes.

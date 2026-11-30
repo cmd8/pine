@@ -169,7 +169,7 @@ and the machine at the foot are the same in every lens. Each window keeps its le
 |---|---|---|---|
 | `Agents` | One agent, picked in the agent switcher, with its conversations and groups | None | The `+` before Search (below) |
 | `All` | Every conversation of every agent that something was said in, by time: Pinned, Today, Yesterday, This week, Earlier. Each row has its agent's avatar | One agent; `Unread` (needs you, failed or a new answer), `Working`, `Pinned` | New conversation…: with the agent of the chip, else with one you pick |
-| `Projects` | Conversations by folder. A repository's worktrees are under it, each with its conversations; a click on a worktree offers to merge, update or discard it. Conversations in no folder are not listed here | One agent; `Has worktree` | Open a folder…: a conversation in a folder you pick, with the agent of the chip, else one you pick. The `+` on a project's line starts a conversation in a new worktree of it, which you name |
+| `Projects` | Conversations by folder. A repository's worktrees are under it, each with its conversations; a click on a worktree offers to merge, update or discard it. Conversations in no folder are not listed here | One agent; `Pinned` (the pinned projects and worktrees alone) | Open a folder…: a conversation in a folder you pick, with the agent of the chip, else one you pick. The `+` on a project's line starts a conversation in a new worktree of it, which you name |
 | `Automations` | Sources, schedules and routes with whom each wakes, when a source last reported and when a schedule runs next; a click opens it. Recently woke: the conversations they wake, the newest first | `All`, `Sources`, `Schedules`, `Routes` | New source…, New schedule…, New route…: the dialogs of Settings > Events |
 
 A right click on a project or a worktree pins it: it goes first in its list and has a star. The pin is kept with the window.
@@ -295,7 +295,7 @@ Each window has its own tabs, groups, side bar and machine.
 ### Finding a conversation
 
 `⌘K` (or Search at the top of the side bar) finds conversations by name and by what was said in
-them, plus open tabs, agents, settings pages, commands and settings (under In Settings). In a
+them, plus open tabs, projects and their worktrees, agents, settings pages, commands and settings (under In Settings). In a
 conversation opened from a match, `↩` and `⇧↩` step through the marked words. It searches the last
 thousand tasks of all agents; for older messages, open the conversation and use `⌘F`. A
 conversation without a name is called by your first words in it; Rename (right click, `/rename`)

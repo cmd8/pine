@@ -20,7 +20,7 @@ import { ago, baseName, oneLine, plural, tilde, until } from "./text.ts";
 import { goTo, LISTS, openThing, routeSaid, subscriber, whenShort } from "./things.ts";
 import { useLoad } from "./use-load.ts";
 
-function lensEntries(): Entry[] {
+export function lensEntries(): Entry[] {
 	const s = store;
 	return s.agents.flatMap((a) => {
 		const said = (s.conversations.get(a.id) ?? []).filter((c) => c.tasks > 0);
@@ -162,11 +162,17 @@ function ProjectGroup({ project }: { project: Project }) {
 
 function ProjectsLens({ entries }: { entries: Entry[] }) {
 	const s = store;
-	const shown = entries.filter((e) => (!s.lensAgent || e.agent === s.lensAgent) && (!s.lensChips.has("worktree") || e.c.worktree));
-	const listed = pinnedFirst(projects(shown), (p) => projectPin(p.folder));
+	const shown = entries.filter((e) => !s.lensAgent || e.agent === s.lensAgent);
+	const every = pinnedFirst(projects(shown), (p) => projectPin(p.folder));
+	const pinnedOf = (p: Project): Project[] => {
+		if (s.lensPins.has(projectPin(p.folder))) return [p];
+		const worktrees = p.worktrees.filter((w) => s.lensPins.has(worktreePin(w.path)));
+		return worktrees.length ? [{ ...p, entries: [], worktrees }] : [];
+	};
+	const listed = s.lensChips.has("pinned-projects") ? every.flatMap(pinnedOf) : every;
 	return (
 		<SidebarGroup className="gap-1" data-slot="lens-projects">
-			{listed.length ? listed.map((p) => <ProjectGroup key={p.folder} project={p} />) : <LensEmpty title="No projects">{projects(entries).length ? "No conversation matches the filters above." : "Open a folder with an agent, and its conversations show here by folder."}</LensEmpty>}
+			{listed.length ? listed.map((p) => <ProjectGroup key={p.folder} project={p} />) : <LensEmpty title="No projects">{projects(entries).length ? "No project matches the filters above." : "Open a folder with an agent, and its conversations show here by folder."}</LensEmpty>}
 		</SidebarGroup>
 	);
 }
@@ -283,7 +289,7 @@ export function LensFilters() {
 	};
 	const agents: LensScope = { every: "All agents", label: "Show one agent's conversations", value: s.lensAgent, options: s.agents.map((a) => ({ value: a.id, label: a.id })), onChange: (id) => s.filterLensAgent(id) };
 	if (s.lens === "all") return <LensChips scope={agents} chips={[{ id: "unread", label: "Unread" }, { id: "working", label: "Working" }, { id: "pinned", label: "Pinned" }]} pressed={pressed} onChange={toggled(["unread", "working", "pinned"])} />;
-	if (s.lens === "projects") return <LensChips scope={agents} chips={[{ id: "worktree", label: "Has worktree" }]} pressed={pressed} onChange={toggled(["worktree"])} />;
+	if (s.lens === "projects") return <LensChips scope={agents} chips={[{ id: "pinned-projects", label: "Pinned" }]} pressed={pressed} onChange={toggled(["pinned-projects"])} />;
 	if (s.lens === "automations") {
 		const kind = AUTOMATION_KINDS.find((k) => s.lensChips.has(k));
 		return <LensChips multiple={false} chips={[{ id: "everything", label: "All" }, { id: "sources", label: "Sources" }, { id: "schedules", label: "Schedules" }, { id: "routes", label: "Routes" }]} pressed={[kind ?? "everything"]} onChange={(values) => s.pickLensChip(AUTOMATION_KINDS, AUTOMATION_KINDS.find((k) => values.includes(k)))} />;

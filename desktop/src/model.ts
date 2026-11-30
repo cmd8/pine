@@ -1484,6 +1484,14 @@ export class Store extends Model {
 		this.ask_("find");
 	}
 
+	showProject(folder: string): void {
+		this.lensAgent = undefined;
+		this.lensChips.delete("pinned-projects");
+		if (this.folded.delete(`project:${folder}`) && typeof bridge.windowLayout !== "function") localStorage.setItem("pine.folded", JSON.stringify([...this.folded]));
+		if (this.lens === "projects") this.touch();
+		else this.setLens("projects");
+	}
+
 	toggleLensPin(key: string): void {
 		if (this.lensPins.has(key)) this.lensPins.delete(key);
 		else this.lensPins.add(key);
@@ -1603,8 +1611,8 @@ export class Store extends Model {
 	}
 
 	async openWorktree(agent: string, session: string): Promise<void> {
-		await this.openTab(agent, session);
-		if (this.active?.kind === "chat" && this.active.agent === agent && this.active.session === session) await this.worktreeMenu(this.active);
+		const [read] = await Promise.all([this.attempt(() => api.worktree(agent, session)), this.openTab(agent, session)]);
+		if (read && this.active?.kind === "chat" && this.active.agent === agent && this.active.session === session) await this.worktreeMenu(this.active, read);
 	}
 
 	/** Whether an agent is at work in a conversation, open in a tab or not. */
@@ -2780,9 +2788,9 @@ export class Store extends Model {
 	}
 
 	/** What can be done with a conversation's worktree: merge it, bring its base in, discard it; or make one. */
-	async worktreeMenu(tab: Tab): Promise<void> {
+	async worktreeMenu(tab: Tab, read?: { worktree: WorktreeInfo | null }): Promise<void> {
 		if (tab.kind !== "chat") return;
-		const w = (await this.loadPick(`Worktree of ${tab.agent} · ${tab.session}`, () => api.worktree(tab.agent, tab.session)))?.worktree;
+		const w = (read ?? (await this.loadPick(`Worktree of ${tab.agent} · ${tab.session}`, () => api.worktree(tab.agent, tab.session))))?.worktree;
 		if (w === undefined) return;
 		if (!w) {
 			const make = await this.pick({ title: "Work in a worktree?", items: [{ value: "make", label: "Make a worktree of this folder", about: "A separate checkout of the repository on a branch pine/<name>. Files of other conversations are not touched, and you merge it back when the work is done." }, { value: "no", label: "Cancel" }] });
