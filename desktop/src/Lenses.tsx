@@ -130,12 +130,11 @@ function ProjectGroup({ project }: { project: Project }) {
 			<Collapsible open={open} onOpenChange={() => s.toggleFold(key)}>
 				<SidebarMenu>
 					<SidebarMenuItem className="[-webkit-app-region:no-drag]" onContextMenu={(e) => (e.preventDefault(), void pinMenu(projectPin(project.folder)))}>
-						<CollapsibleTrigger render={<SidebarMenuButton className="pr-8" title={`${project.folder}: ${plural(project.count, "conversation")}`} />}>
+						<CollapsibleTrigger render={<SidebarMenuButton title={`${project.folder}: ${plural(project.count, "conversation")}`} />}>
 							<Icon className="text-faint" />
 							<span data-slot="project-name" className="truncate">{name}</span>
 							<span className="min-w-0 flex-1 truncate text-muted-foreground">{within}</span>
 						</CollapsibleTrigger>
-						<SidebarMenuBadge>{project.count}</SidebarMenuBadge>
 					</SidebarMenuItem>
 				</SidebarMenu>
 				<CollapsibleContent>
