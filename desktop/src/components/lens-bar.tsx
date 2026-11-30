@@ -29,7 +29,7 @@ export function LensBar({ lens, onChange }: { lens: Lens; onChange: (lens: Lens)
 					const on = l === lens;
 					return (
 						<HoverTooltip key={l}>
-							<TooltipTrigger render={<TabsTrigger value={l} data-lens={l} aria-label={LENS_LABEL[l]} className={on ? "min-w-0 flex-none" : undefined} />}>
+							<TooltipTrigger render={<TabsTrigger value={l} data-lens={l} aria-label={LENS_LABEL[l]} className={on ? "min-w-0 flex-none" : "px-0"} />}>
 								<Icon data-icon={on ? "inline-start" : undefined} />
 								{on ? <span className="truncate">{LENS_LABEL[l]}</span> : null}
 							</TooltipTrigger>
