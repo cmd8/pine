@@ -915,11 +915,11 @@ test("a conversation moves into a worktree of its folder: the chip names the bra
 	await sees(`${panel} [data-slot=changes-head][data-range=changes][data-ahead='1']`);
 	await shot("16-worktree");
 	await lens("worktrees");
-	const ready = `${LENS_LIST} [data-slot=lens-section][data-section=ready]`;
-	await sees(`${ready} [data-slot=worktree-line][data-worktree="${branch}"] [data-slot=sidebar-menu-badge] >> text=+1`);
-	await sees(`${ready} [data-slot=sidebar-menu-item][data-agent=main][data-worktree="${branch}"]`);
+	const listed = `${LENS_LIST} [data-slot=lens-section]`;
+	await sees(`${listed} [data-slot=worktree-line][data-worktree="${branch}"]`);
+	await sees(`${listed} [data-slot=sidebar-menu-item][data-agent=main][data-worktree="${branch}"]`);
 	await shot("16-lens-worktrees");
-	await page.click(`${ready} [data-slot=worktree-line][data-worktree="${branch}"] [data-slot=sidebar-menu-button]`);
+	await page.click(`${listed} [data-slot=worktree-line][data-worktree="${branch}"] [data-slot=sidebar-menu-button]`);
 	await sees("[data-slot=command-item][data-value=merge]");
 	await page.keyboard.press("Escape");
 	await page.waitForSelector("[data-slot=command-item][data-value=merge]", { state: "detached" });

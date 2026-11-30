@@ -334,9 +334,9 @@ export const LensWorktrees: Story = {
 	...side,
 	render: () => <Side lens="worktrees" conversations={MANY} />,
 	play: async () => {
-		await waitFor(() => expect(document.querySelector("[data-slot=lens-section][data-section=working] [data-worktree='pine/lens-proto']")).not.toBeNull());
-		await expect(document.querySelector("[data-slot=lens-section][data-section=ready] [data-worktree='pine/mv3-perms']")).not.toBeNull();
-		await expect(document.querySelector("[data-slot=lens-section][data-section=stale] [data-worktree='pine/tauri-spike']")).not.toBeNull();
+		await waitFor(() => expect(document.querySelector("[data-slot=lens-section][data-section='/home/me/dev/pine'] [data-worktree='pine/lens-proto']")).not.toBeNull());
+		await expect(document.querySelector("[data-slot=lens-section][data-section='/home/me/dev/zen-ext'] [data-worktree='pine/mv3-perms']")).not.toBeNull();
+		await expect(document.querySelector("[data-slot=lens-section] [data-worktree='pine/tauri-spike']")).not.toBeNull();
 	},
 };
 

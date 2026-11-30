@@ -1,4 +1,4 @@
-import type { Conversation, WorktreeInfo } from "./api.ts";
+import type { Conversation } from "./api.ts";
 
 export type Lens = "agents" | "all" | "projects" | "worktrees" | "automations";
 
@@ -107,21 +107,6 @@ export function projects(entries: Entry[]): Project[] {
 			};
 		})
 		.sort((x, y) => Number(x.folder === undefined) - Number(y.folder === undefined) || y.last - x.last);
-}
-
-export type WorktreeState = "working" | "ready" | "stale";
-
-export const WORKTREE_STATES: WorktreeState[] = ["working", "ready", "stale"];
-
-export const WORKTREE_STATE_LABEL: Record<WorktreeState, string> = { working: "Working", ready: "Ready to merge", stale: "Stale" };
-
-export const STALE_AFTER_MS = 7 * DAY_MS;
-
-export function worktreeState(group: WorktreeGroup, info: WorktreeInfo | undefined, busy: boolean, now: number): WorktreeState {
-	if (busy) return "working";
-	if (info?.gone || now - group.last > STALE_AFTER_MS) return "stale";
-	if (info && info.ahead > 0 && info.dirty === 0 && info.mergeable) return "ready";
-	return "working";
 }
 
 export interface Target {

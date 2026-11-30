@@ -1,14 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { Conversation, WorktreeInfo } from "../src/api.ts";
-import { dayOf, type Entry, isLens, projects, STALE_AFTER_MS, timeline, woken, worktreeGroups, worktreeState } from "../src/lenses.ts";
+import type { Conversation } from "../src/api.ts";
+import { dayOf, type Entry, isLens, projects, timeline, woken, worktreeGroups } from "../src/lenses.ts";
 
 const HOUR = 3_600_000;
 const NOW = new Date(2026, 10, 30, 15, 0, 0).getTime();
 
 const said = (agent: string, session: string, hoursAgo: number, more: Partial<Conversation> = {}): Entry => ({ agent, c: { session, tasks: 2, last: NOW - hoursAgo * HOUR, pinned: false, open: false, ...more } });
 const tree = (name: string, repo: string) => ({ branch: `pine/${name}`, base: "main", path: `${repo}/.pine/worktrees/${name}`, repo });
-const stands = (name: string, repo: string, more: Partial<WorktreeInfo>): WorktreeInfo => ({ ...tree(name, repo), ahead: 0, behind: 0, dirty: 0, merged: false, mergeable: true, ...more });
 const keys = (entries: Entry[]) => entries.map((e) => `${e.agent}:${e.c.session}`);
 
 test("a lens is one of the five names and nothing else", () => {
@@ -45,19 +44,6 @@ test("the Projects lens groups by folder across agents, a worktree under its rep
 test("the Worktrees lens has one line per worktree, with every conversation that works in it", () => {
 	const groups = worktreeGroups([said("main", "a", 5, { worktree: tree("x", "/r") }), said("scout", "b", 1, { worktree: tree("x", "/r") }), said("main", "c", 2, { worktree: tree("y", "/r") }), said("main", "plain", 0)]);
 	assert.deepEqual(groups.map((g) => [g.branch, keys(g.entries)]), [["pine/x", ["scout:b", "main:a"]], ["pine/y", ["main:c"]]]);
-});
-
-test("a worktree is working while an agent works in it or it has nothing to merge, ready with commits and nothing else, stale when gone or long unused", () => {
-	const [group] = worktreeGroups([said("main", "a", 5, { worktree: tree("x", "/r") })]);
-	const [unused] = worktreeGroups([said("main", "a", (STALE_AFTER_MS + HOUR) / HOUR, { worktree: tree("x", "/r") })]);
-	assert.equal(worktreeState(group, undefined, false, NOW), "working");
-	assert.equal(worktreeState(group, stands("x", "/r", { ahead: 2 }), false, NOW), "ready");
-	assert.equal(worktreeState(group, stands("x", "/r", { ahead: 2 }), true, NOW), "working");
-	assert.equal(worktreeState(group, stands("x", "/r", { ahead: 2, dirty: 1 }), false, NOW), "working");
-	assert.equal(worktreeState(group, stands("x", "/r", { ahead: 2, mergeable: false }), false, NOW), "working");
-	assert.equal(worktreeState(group, stands("x", "/r", { ahead: 2, gone: true }), false, NOW), "stale");
-	assert.equal(worktreeState(unused, stands("x", "/r", { ahead: 2 }), false, NOW), "stale");
-	assert.equal(worktreeState(unused, stands("x", "/r", { ahead: 2 }), true, NOW), "working");
 });
 
 test("the conversations automations wake are those they name in which something was said, the newest first", () => {

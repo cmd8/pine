@@ -12,7 +12,7 @@ import { LensChips, type LensScope } from "@/components/lens-bar";
 import { StatusMark } from "@/components/status-mark";
 import { api, type SourceInfo } from "./api.ts";
 import { AgentConversations, ConversationRow, INDENT } from "./App.tsx";
-import { DAY_LABEL, type Entry, entryKey, type Project, projects, type Target, timeline, woken, WORKTREE_STATE_LABEL, WORKTREE_STATES, type WorktreeGroup, worktreeGroups, type WorktreeState, worktreeState } from "./lenses.ts";
+import { DAY_LABEL, type Entry, entryKey, type Project, projects, type Target, timeline, woken, type WorktreeGroup, worktreeGroups } from "./lenses.ts";
 import { LISTBOX, onPick } from "./lists.tsx";
 import { store, useModel } from "./model.ts";
 import { ago, baseName, oneLine, plural, tilde, until } from "./text.ts";
@@ -113,20 +113,18 @@ function AllLens({ entries }: { entries: Entry[] }) {
 	);
 }
 
-function WorktreeLine({ group, inset = 0, state }: { group: WorktreeGroup; inset?: number; state?: WorktreeState }) {
+function WorktreeLine({ group, inset = 0 }: { group: WorktreeGroup; inset?: number }) {
 	const s = store;
 	const info = s.worktrees.get(group.path);
 	const holder = group.entries[0];
 	const stand = info ? (info.gone ? "its folder is gone" : `${plural(info.ahead, "commit")} ahead of ${info.base}${info.behind ? `, ${info.behind} behind` : ""}${info.dirty ? `, ${plural(info.dirty, "file")} not committed` : ""}`) : `made from ${group.base}`;
-	const badge = state === "stale" ? ago(group.last).replace(" ago", "") : info?.gone ? "gone" : info?.dirty ? "dirty" : info?.ahead ? `+${info.ahead}` : undefined;
 	return (
 		<SidebarMenu>
-			<SidebarMenuItem data-slot="worktree-line" data-worktree={group.branch} data-state={state} className="[-webkit-app-region:no-drag]">
-				<SidebarMenuButton className={cn(INDENT[Math.min(inset, INDENT.length - 1)], badge && "pr-16")} title={`${group.branch} in ${tilde(group.repo)}: ${stand}. Merge, update or discard it`} onClick={() => void s.openWorktree(holder.agent, holder.c.session)}>
+			<SidebarMenuItem data-slot="worktree-line" data-worktree={group.branch} className="[-webkit-app-region:no-drag]">
+				<SidebarMenuButton className={INDENT[Math.min(inset, INDENT.length - 1)]} title={`${group.branch} in ${tilde(group.repo)}: ${stand}. Merge, update or discard it`} onClick={() => void s.openWorktree(holder.agent, holder.c.session)}>
 					<GitBranchIcon className="text-faint" />
 					<code className="min-w-0 flex-1 truncate">{group.branch}</code>
 				</SidebarMenuButton>
-				{badge ? <SidebarMenuBadge>{badge}</SidebarMenuBadge> : null}
 			</SidebarMenuItem>
 		</SidebarMenu>
 	);
@@ -190,14 +188,10 @@ function ProjectsLens({ entries }: { entries: Entry[] }) {
 
 function WorktreesLens({ entries }: { entries: Entry[] }) {
 	const s = store;
-	const chips = s.lensChips;
-	const now = Date.now();
 	const all = worktreeGroups(entries);
-	const stated = all
-		.filter((group) => !s.lensRepo || group.repo === s.lensRepo)
-		.map((group) => ({ group, info: s.worktrees.get(group.path), state: worktreeState(group, s.worktrees.get(group.path), group.entries.some((e) => s.isBusy(e.agent, e.c.session)), now) }))
-		.filter(({ info, state }) => !(chips.has("dirty") || chips.has("ahead") || chips.has("stale")) || (chips.has("dirty") && Boolean(info?.dirty)) || (chips.has("ahead") && Boolean(info?.ahead)) || (chips.has("stale") && state === "stale"));
 	const repo = s.lensRepo;
+	const shown = all.filter((group) => !repo || group.repo === repo);
+	const repos = [...new Set(shown.map((group) => group.repo))];
 	const inWorktree = async () => {
 		const dir = repo ?? (await s.chooseFolder("Choose a repository for a new conversation in a worktree"));
 		if (dir) await s.openFolder(dir, undefined, true);
@@ -209,19 +203,19 @@ function WorktreesLens({ entries }: { entries: Entry[] }) {
 					<DropdownMenuItem data-lens-action="worktree" onClick={() => void inWorktree()}><GitBranchIcon />{repo ? `New conversation in a worktree of ${tilde(repo)}` : "New conversation in a worktree…"}</DropdownMenuItem>
 				</LensHead>
 			</SidebarGroup>
-			{stated.length ? null : <LensEmpty title="No worktrees">{all.length ? "None matches the filters above." : "Start a conversation in a worktree, and it shows here with where it stands."}</LensEmpty>}
-			{WORKTREE_STATES.map((state) => {
-				const rows = stated.filter((x) => x.state === state);
-				return rows.length ? (
-					<LensSection key={state} name={state} label={WORKTREE_STATE_LABEL[state]} count={rows.length}>
-						{rows.map(({ group }) => (
+			{shown.length ? null : <LensEmpty title="No worktrees">Start a conversation in a worktree, and it shows here.</LensEmpty>}
+			{repos.map((dir) => {
+				const rows = shown.filter((group) => group.repo === dir);
+				return (
+					<LensSection key={dir} name={dir} label={baseName(dir)} count={rows.length}>
+						{rows.map((group) => (
 							<div key={group.path} className="flex flex-col gap-1">
-								<WorktreeLine group={group} state={state} />
+								<WorktreeLine group={group} />
 								<EntryRows label={`Conversations in the worktree ${group.branch}`} entries={group.entries} inset={1} />
 							</div>
 						))}
 					</LensSection>
-				) : null;
+				);
 			})}
 		</>
 	);
@@ -319,7 +313,7 @@ export function LensFilters() {
 	if (s.lens === "projects") return <LensChips scope={agents} chips={[{ id: "worktree", label: "Has worktree" }]} pressed={pressed} onChange={toggled(["worktree"])} />;
 	if (s.lens === "worktrees") {
 		const repos = [...new Set([...s.conversations.values()].flatMap((list) => list.flatMap((c) => (c.worktree ? [c.worktree.repo] : []))))];
-		return <LensChips scope={{ every: "All repos", label: "Show one repository's worktrees", value: s.lensRepo, options: repos.map((repo) => ({ value: repo, label: tilde(repo) })), onChange: (repo) => s.filterLensRepo(repo) }} chips={[{ id: "dirty", label: "Dirty" }, { id: "ahead", label: "Ahead" }, { id: "stale", label: "Stale" }]} pressed={pressed} onChange={toggled(["dirty", "ahead", "stale"])} />;
+		return <LensChips scope={{ every: "All repos", label: "Show one repository's worktrees", value: s.lensRepo, options: repos.map((repo) => ({ value: repo, label: tilde(repo) })), onChange: (repo) => s.filterLensRepo(repo) }} chips={[]} pressed={[]} onChange={() => undefined} />;
 	}
 	if (s.lens === "automations") {
 		const kind = AUTOMATION_KINDS.find((k) => s.lensChips.has(k));
