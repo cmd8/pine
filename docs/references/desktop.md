@@ -169,7 +169,7 @@ and the machine at the foot are the same in every lens. Each window keeps its le
 |---|---|---|---|
 | `Agents` | One agent, picked in the agent switcher, with its conversations and groups | None | The `+` at the head of the conversations (below) |
 | `All` | Every conversation of every agent that something was said in, by time: Pinned, Today, Yesterday, This week, Earlier. Each row has its agent's avatar | One agent; `Unread` (needs you, failed or a new answer), `Working`, `Pinned` | New conversation…: with the agent of the chip, else with one you pick |
-| `Projects` | Conversations by folder. A repository's worktrees are under it, each with its conversations. Conversations in no folder are last, under Agent workspaces, folded until you open it | One agent; `Has worktree` | Open a folder…: a conversation in a folder you pick, with the agent of the chip, else one you pick |
+| `Projects` | Conversations by folder. A repository's worktrees are under it, each with its conversations. Conversations in no folder are not listed here | One agent; `Has worktree` | Open a folder…: a conversation in a folder you pick, with the agent of the chip, else one you pick |
 | `Worktrees` | The worktrees conversations work in, by repository, each with its conversations under it. A click on a worktree offers to merge, update or discard it | One repository | New conversation in a worktree: of the repository of the chip, else of one you pick |
 | `Automations` | Sources, schedules and routes with whom each wakes, when a source last reported and when a schedule runs next; a click opens it. Recently woke: the conversations they wake, the newest first | `All`, `Sources`, `Schedules`, `Routes` | New source…, New schedule…, New route…: the dialogs of Settings > Events |
 

@@ -27,14 +27,14 @@ test("the All lens puts what is pinned first, then each day's conversations of e
 	assert.deepEqual(shown.days.map((d) => [d.day, keys(d.entries)]), [["today", ["main:first", "scout:second"]], ["yesterday", ["books:evening"]], ["earlier", ["main:old"]]]);
 });
 
-test("the Projects lens groups by folder across agents, a worktree under its repository, and what has no folder last", () => {
+test("the Projects lens groups by folder across agents, a worktree under its repository, and leaves out what has no folder", () => {
 	const list = projects([
 		said("main", "main", 1),
 		said("main", "notes", 9, { folder: "/dev/pine" }),
 		said("scout", "proto", 3, { folder: "/dev/pine", worktree: tree("proto", "/dev/pine") }),
 		said("books", "tax", 2, { folder: "/docs/finance" }),
 	]);
-	assert.deepEqual(list.map((p) => p.folder), ["/docs/finance", "/dev/pine", undefined]);
+	assert.deepEqual(list.map((p) => p.folder), ["/docs/finance", "/dev/pine"]);
 	const pine = list[1];
 	assert.equal(pine.count, 2);
 	assert.deepEqual(keys(pine.entries), ["main:notes"]);

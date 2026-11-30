@@ -85,7 +85,7 @@ export function worktreeGroups(entries: Entry[]): WorktreeGroup[] {
 }
 
 export interface Project {
-	folder?: string;
+	folder: string;
 	entries: Entry[];
 	worktrees: WorktreeGroup[];
 	count: number;
@@ -94,7 +94,7 @@ export interface Project {
 
 export function projects(entries: Entry[]): Project[] {
 	const folderOf = (e: Entry) => e.c.worktree?.repo ?? e.c.folder;
-	const folders = [...new Set(entries.map(folderOf))];
+	const folders = [...new Set(entries.flatMap((e) => folderOf(e) ?? []))];
 	return folders
 		.map((folder) => {
 			const members = entries.filter((e) => folderOf(e) === folder);
@@ -106,7 +106,7 @@ export function projects(entries: Entry[]): Project[] {
 				last: newest(members),
 			};
 		})
-		.sort((x, y) => Number(x.folder === undefined) - Number(y.folder === undefined) || y.last - x.last);
+		.sort((x, y) => y.last - x.last);
 }
 
 export interface Target {

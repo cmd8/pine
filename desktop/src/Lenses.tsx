@@ -1,4 +1,4 @@
-import { BotIcon, ClockIcon, FolderClosedIcon, FolderIcon, FolderOpenIcon, GitBranchIcon, type LucideIcon, MailIcon, PlusIcon, RadarIcon, RssIcon, SendIcon, WaypointsIcon } from "lucide-react";
+import { ClockIcon, FolderClosedIcon, FolderIcon, FolderOpenIcon, GitBranchIcon, type LucideIcon, MailIcon, PlusIcon, RadarIcon, RssIcon, SendIcon, WaypointsIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { Listbox } from "@ui-sdk/react/listbox";
 import { cn } from "cn";
@@ -130,21 +130,20 @@ function WorktreeLine({ group, inset = 0 }: { group: WorktreeGroup; inset?: numb
 	);
 }
 
-const WORKSPACES_OPEN = "project-open:workspaces";
 
 function ProjectGroup({ project }: { project: Project }) {
 	const s = store;
-	const key = project.folder ? `project:${project.folder}` : WORKSPACES_OPEN;
-	const open = project.folder ? !s.folded.has(key) : s.folded.has(key);
-	const name = project.folder ? baseName(project.folder) : "Agent workspaces";
-	const within = project.folder ? tilde(project.folder).slice(0, -name.length).replace(/\/+$/, "") : "";
-	const Icon = !project.folder ? BotIcon : open ? FolderOpenIcon : FolderClosedIcon;
+	const key = `project:${project.folder}`;
+	const open = !s.folded.has(key);
+	const name = baseName(project.folder);
+	const within = tilde(project.folder).slice(0, -name.length).replace(/\/+$/, "");
+	const Icon = open ? FolderOpenIcon : FolderClosedIcon;
 	return (
-		<div data-slot="project" data-folder={project.folder ?? ""} data-state={open ? "open" : "closed"} className="flex flex-col gap-1">
+		<div data-slot="project" data-folder={project.folder} data-state={open ? "open" : "closed"} className="flex flex-col gap-1">
 			<Collapsible open={open} onOpenChange={() => s.toggleFold(key)}>
 				<SidebarMenu>
 					<SidebarMenuItem className="[-webkit-app-region:no-drag]">
-						<CollapsibleTrigger render={<SidebarMenuButton className="pr-8" title={project.folder ? `${project.folder}: ${plural(project.count, "conversation")}` : `${plural(project.count, "conversation")} in no folder: each works in its agent's workspace`} />}>
+						<CollapsibleTrigger render={<SidebarMenuButton className="pr-8" title={`${project.folder}: ${plural(project.count, "conversation")}`} />}>
 							<Icon className="text-faint" />
 							<span data-slot="project-name" className="truncate">{name}</span>
 							<span className="min-w-0 flex-1 truncate text-muted-foreground">{within}</span>
@@ -171,6 +170,7 @@ function ProjectGroup({ project }: { project: Project }) {
 function ProjectsLens({ entries }: { entries: Entry[] }) {
 	const s = store;
 	const shown = entries.filter((e) => (!s.lensAgent || e.agent === s.lensAgent) && (!s.lensChips.has("worktree") || e.c.worktree));
+	const listed = projects(shown);
 	const agent = s.lensAgent;
 	const pickFolder = async () => {
 		const dir = await s.chooseFolder(agent ? `Choose a folder for a conversation with ${agent}` : "Choose a folder for a conversation");
@@ -181,7 +181,7 @@ function ProjectsLens({ entries }: { entries: Entry[] }) {
 			<LensHead label="Projects" about={agent ? `Projects: open a folder with ${agent}` : "Projects: open a folder"}>
 				<DropdownMenuItem data-lens-action="folder" onClick={() => void pickFolder()}><FolderIcon />{agent ? `Open a folder with ${agent}…` : "Open a folder…"}</DropdownMenuItem>
 			</LensHead>
-			{shown.length ? projects(shown).map((p) => <ProjectGroup key={p.folder ?? ""} project={p} />) : <LensEmpty title="No projects">{entries.length ? "No conversation matches the filters above." : "Open a folder with an agent, and its conversations show here by folder."}</LensEmpty>}
+			{listed.length ? listed.map((p) => <ProjectGroup key={p.folder} project={p} />) : <LensEmpty title="No projects">{projects(entries).length ? "No conversation matches the filters above." : "Open a folder with an agent, and its conversations show here by folder."}</LensEmpty>}
 		</SidebarGroup>
 	);
 }

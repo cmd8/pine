@@ -316,7 +316,7 @@ export const LensProjects: Story = {
 	render: () => <Side lens="projects" conversations={MANY} />,
 	play: async () => {
 		await waitFor(() => expect(document.querySelectorAll("[data-slot=project]")).toHaveLength(4));
-		await expect(document.querySelector('[data-slot=project][data-folder=""]')).toHaveAttribute("data-state", "closed");
+		await expect(document.querySelector('[data-slot=project][data-folder=""]')).toBeNull();
 		await expect(document.querySelectorAll('[data-slot=project][data-folder="/home/me/dev/pine"] [data-slot=worktree-line]')).toHaveLength(2);
 	},
 };

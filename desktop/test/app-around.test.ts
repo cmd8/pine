@@ -453,12 +453,7 @@ test("the other lenses: Projects groups conversations by folder and opens one, W
 	assert.equal(await page.locator(`${project} ${lineOf("in-folder")}`).count(), 0);
 	await page.click(`${project} [data-slot=collapsible-trigger]`);
 	await sees(`${project}[data-state=open]`);
-	const workspaces = `${LENS_LIST} [data-slot=project][data-folder='']`;
-	await sees(`${workspaces}[data-state=closed]`);
-	await page.click(`${workspaces} [data-slot=collapsible-trigger]`);
-	await sees(`${workspaces}[data-state=open] [role=option]`);
-	await page.click(`${workspaces} [data-slot=collapsible-trigger]`);
-	await sees(`${workspaces}[data-state=closed]`);
+	assert.equal(await page.locator(`${LENS_LIST} [data-slot=project][data-folder='']`).count(), 0);
 	const asked = (await folderAsked()).length;
 	await lensAction("folder");
 	await until(folderAsked, (titles) => titles.length === asked + 1 && /^Choose a folder for a conversation/.test(titles.at(-1) ?? ""), "the + of Projects does not ask for a folder");
