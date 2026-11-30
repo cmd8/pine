@@ -57,6 +57,7 @@ import { Kbd } from "@/components/ui/kbd";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Card, CardContent, CardFooter, CardHeader } from "@/components/ui/card";
 import { Sidebar as SidebarRoot, SidebarContent, SidebarFooter, SidebarGroup, SidebarHeader, SidebarMenu, SidebarMenuAction, SidebarMenuBadge, SidebarMenuButton, SidebarMenuItem, SidebarProvider, SidebarTrigger, useSidebar } from "@/components/ui/sidebar";
+import { Spinner } from "@/components/ui/spinner";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { Pulse } from "@/components/pulse";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -596,7 +597,7 @@ function SidebarAdd({ a }: { a?: AgentInfo }) {
 	return (
 		<DropdownMenu>
 			<HoverTooltip>
-				<TooltipTrigger render={<DropdownMenuTrigger render={<SidebarMenuButton data-actions={own ? "conversations" : "lens"} className="w-8 flex-none aria-expanded:bg-sidebar-accent" aria-label={label} />} />}><PlusIcon /></TooltipTrigger>
+				<TooltipTrigger render={<DropdownMenuTrigger render={<SidebarMenuButton data-actions={own ? "conversations" : "lens"} className="w-8 flex-none aria-expanded:bg-sidebar-accent" aria-label={label} aria-busy={s.choosingFolder || undefined} disabled={s.choosingFolder} />} />}>{s.choosingFolder ? <Spinner /> : <PlusIcon />}</TooltipTrigger>
 				<TooltipContent>{label}</TooltipContent>
 			</HoverTooltip>
 			<DropdownMenuContent align="start" className="w-fit min-w-56">

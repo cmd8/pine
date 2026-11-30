@@ -450,6 +450,7 @@ export class Store extends Model {
 	pendingFind?: { key: string; query: string };
 	/** Groups of conversations folded away in the side bar ("agent:group:name"). */
 	folded = new Set<string>(JSON.parse(localStorage.getItem("pine.folded") ?? "[]"));
+	choosingFolder = false;
 	lensPins = new Set<string>(JSON.parse(localStorage.getItem("pine.lensPins") ?? "[]"));
 	/** Whether the side bar shows as a column in a wide window. Kept like its width, so that it is after a restart as it was left. */
 	sidebar = localStorage.getItem("pine.sidebar") !== "hidden";
@@ -1174,7 +1175,16 @@ export class Store extends Model {
 	 */
 	async chooseFolder(title: string): Promise<string | undefined> {
 		const on = this.remote;
-		if (!on) return bridge.pickFolder(title);
+		if (!on) {
+			this.choosingFolder = true;
+			this.touch();
+			try {
+				return await bridge.pickFolder(title);
+			} finally {
+				this.choosingFolder = false;
+				this.touch();
+			}
+		}
 		const typed = await this.pick({ title: `${title} (on ${on})`, items: [], free: true, placeholder: `The folder's full path on ${on}, such as ~/projects/site` });
 		return typed?.trim() || undefined;
 	}
