@@ -3587,6 +3587,11 @@ export class AgentManager {
 		this.bus.publish("pine/settings", { key }, { persist: false, source: "pine" });
 	}
 
+	/** Tell running UIs that an agent's configuration changed so they refresh their agent list immediately. */
+	agentsChanged(agentId?: string): void {
+		this.bus.publish("pine/agents", agentId ? { id: agentId } : {}, { persist: false, source: "pine" });
+	}
+
 	/**
 	 * Open a tab on a conversation, or close the tab, for the main agent's set_conversation: the
 	 * list of tabs a UI opens with is changed, and a UI that is running follows. Closing does what
@@ -3690,6 +3695,7 @@ export class AgentManager {
 		const made = createAgent(this.cfg, spec);
 		this.sources?.agentsChanged();
 		this.schedules?.agentsChanged();
+		this.agentsChanged(made.id);
 		await this.refreshSessions();
 		this.log.info(`created the agent ${made.id}`);
 		return made;
@@ -3715,6 +3721,7 @@ export class AgentManager {
 			}
 		}
 		await this.refreshSessions(change.delegates ? undefined : [agentId]);
+		this.agentsChanged(agentId);
 		this.log.info(`agent ${agentId} updated: ${checked.lines.join("; ")}`);
 		return { lines: checked.lines, warnings: checked.warnings };
 	}
