@@ -132,6 +132,10 @@ Found on Google Antigravity 1.5.2 (`agy_acp_server.par`):
 - Its Go toolbox builder validates every MCP tool's JSON Schema with RE2 and rejects the entire toolbox if any tool
   advertises an ECMAScript-only regex `pattern` or `patternProperties`. `sanitizeAcpSchema()` strips both on
   `tools/list` while pi still validates `tool.parameters` against the full original schema when a tool is called.
+- Fatal internal executor failures (such as toolbox-build errors) arrive as a single-line `⚠ agent executor error: ...`
+  message chunk followed by `stopReason: "end_turn"` rather than a JSON-RPC error. `harnessExecutorError()` catches
+  that on `antigravity*` harnesses when no thinking or tool calls occurred, closes the broken session, and fails the
+  turn via `stopText()` instead of completing as `done`.
 
 Found on OpenCode 2.2.5 / 2.4.4 (`opencode acp`):
 

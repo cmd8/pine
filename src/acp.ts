@@ -1206,7 +1206,8 @@ export class AcpHost {
 				}
 				// Queued user words, follow-up results, or results that came after the program stopped waiting for them:
 				// its turn goes on with them.
-				if ((sess.pending.length || sess.late.length) && (ev.reason === "end_turn" || ev.reason === "max_turn_requests") && !calls.length) {
+				const execError = ev.reason === "end_turn" && !calls.length ? harnessExecutorError(content, sess.harness) : undefined;
+				if (!execError && (sess.pending.length || sess.late.length) && (ev.reason === "end_turn" || ev.reason === "max_turn_requests") && !calls.length) {
 					applyPromptUsage(ev.usage);
 					this.dispatchPending(sess);
 					continue;
@@ -1218,7 +1219,7 @@ export class AcpHost {
 				sess.prompting = false;
 				applyPromptUsage(ev.usage);
 				if (sess.cost || sess.context) this.note(sess);
-				if (ev.reason === "end_turn") {
+				if (ev.reason === "end_turn" && !execError) {
 					if (sess.pi && !hadModelText && hadOwnNotice) {
 						this.noticeOnly.set(sess.pi, { harness: sess.harness, name: this.nameOf(sess.harness), afterRefusal });
 					}
@@ -1230,13 +1231,18 @@ export class AcpHost {
 				// A prompt that failed was not heard: pi's retry sends it again.
 				const restore = sess.pendingUndo ?? sess.undo;
 				sess.pending = [];
+				sess.late = [];
 				sess.pendingUndo = undefined;
-				if (ev.reason === "error" && restore) {
+				if (execError) {
+					// A fatal executor error leaves the harness session broken: close it and drop its resume pointer so the next turn opens fresh.
+					this.unnote(sess);
+					await this.close(sess);
+				} else if (ev.reason === "error" && restore) {
 					Object.assign(sess, restore);
 					this.note(sess);
 				}
 				msg.stopReason = "error";
-				msg.errorMessage = stopText(sess.harness, this.nameOf(sess.harness), ev.reason, ev.error);
+				msg.errorMessage = stopText(sess.harness, this.nameOf(sess.harness), execError ? "error" : ev.reason, execError ?? ev.error);
 				out.push({ type: "error", reason: "error", error: { ...msg } });
 				out.end({ ...msg });
 				return;
@@ -1323,6 +1329,22 @@ export class AcpHost {
 		const found = windowOf(readNotes(this.cfg.home, harness), model);
 		this.windows.set(key, found ?? null);
 		return found;
+	}
+
+	/** Remove a broken session's resume pointer from `sessions.json` so the next turn opens a fresh session. */
+	private unnote(sess: Sess): void {
+		if (!sess.pi) return;
+		try {
+			const notes = readNotes(this.cfg.home, sess.harness);
+			if (!(sess.pi in notes)) return;
+			delete notes[sess.pi];
+			const file = notesFile(this.cfg.home, sess.harness);
+			const tmp = `${file}.${process.pid}.tmp`;
+			fs.writeFileSync(tmp, JSON.stringify(notes), { mode: 0o600 });
+			fs.renameSync(tmp, file);
+		} catch (e) {
+			this.log.debug(`ACP ${sess.harness}: could not drop broken session note`, errText(e));
+		}
 	}
 
 	/** Note which session the conversation has and what it heard, in the program's folder in pine's home (not the program's own). */
@@ -1866,6 +1888,24 @@ const REFUSAL_MEANS: Record<string, string> = {
 export function stopText(harness: string, name: string, reason: string, error?: string): string {
 	if (reason === "refusal") return REFUSAL_MEANS[harness] ? `${name} stopped: ${REFUSAL_MEANS[harness]}` : `${name} refused to go on.`;
 	return `${name} stopped: ${error ?? reason}`;
+}
+
+/**
+ * Antigravity reports fatal internal executor errors such as toolbox-build failures as a single-line
+ * `agent_message_chunk` (`⚠ agent executor error: ...`) followed by `stopReason: "end_turn"` instead
+ * of a JSON-RPC error. Detect that turn-level error on `antigravity*` harnesses when no thinking or
+ * tool calls occurred so Pine closes the broken session and fails the run instead of completing as `done`.
+ */
+export function harnessExecutorError(content: AssistantMessage["content"], harness?: string): string | undefined {
+	if (harness !== undefined && !harness.startsWith("antigravity")) return undefined;
+	let text = "";
+	for (const block of content) {
+		if (block.type === "toolCall") return undefined;
+		if (block.type === "thinking" && block.thinking.trim()) return undefined;
+		if (block.type === "text") text += block.text;
+	}
+	const m = /^⚠\uFE0F?\s*(agent executor error:\s*[^\r\n]+)$/i.exec(text.trim());
+	return m ? m[1].trim() : undefined;
 }
 
 const SCHEMA_MAP_KEYS = new Set(["properties", "$defs", "definitions", "dependentSchemas"]);

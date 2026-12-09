@@ -6,7 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { promisify } from "node:util";
-import { cannotRun, DEFAULT_REPLAY_CHARS, harnessRoots, MAX_REPLAY_CHARS, pickEffort, promptUsageOf, readAcp, replayChars, resolveToolDeclarations, sanitizeAcpSchema, stopText, systemDelta, toolsPrint, transcript, windowOf } from "../src/acp.ts";
+import { cannotRun, DEFAULT_REPLAY_CHARS, harnessExecutorError, harnessRoots, MAX_REPLAY_CHARS, pickEffort, promptUsageOf, readAcp, replayChars, resolveToolDeclarations, sanitizeAcpSchema, stopText, systemDelta, toolsPrint, transcript, windowOf } from "../src/acp.ts";
 import { pineOwn } from "../src/actions.ts";
 import { bwrapArgs } from "../src/sandbox-linux.ts";
 import { checkPath, grantable, realish, rootsFor } from "../src/security.ts";
@@ -2001,4 +2001,64 @@ test("acp: switching models clears stale context before saving session notes and
 	assert.ok(lastPrompt?.text?.includes("You are taking up a conversation"), "fresh session received a replay block");
 	assert.match(lastPrompt.text, /earlier message.*left out here/, "replay truncated using fast's learned 4k window");
 	assert.ok(lastPrompt.text.length < 4_500, `replay stayed within fast's 4k-window budget, got ${lastPrompt.text.length}`);
+});
+
+test("acp: harnessExecutorError matches only single-line Antigravity executor errors without thinking or tool calls", () => {
+	const errText = '⚠ agent executor error: building toolbox: tool "mcp_pine_demo" advertises an invalid parameter schema';
+	assert.equal(harnessExecutorError([{ type: "text", text: errText }], "antigravity-acp"), 'agent executor error: building toolbox: tool "mcp_pine_demo" advertises an invalid parameter schema');
+	assert.equal(harnessExecutorError([{ type: "text", text: `⚠️ ${errText.slice(2)}` }], "antigravity-acp"), 'agent executor error: building toolbox: tool "mcp_pine_demo" advertises an invalid parameter schema');
+	assert.equal(harnessExecutorError([{ type: "text", text: errText }], "claude-acp"), undefined, "non-Antigravity harnesses are not matched");
+	assert.equal(harnessExecutorError([{ type: "thinking", thinking: "explaining the log" }, { type: "text", text: errText }], "antigravity-acp"), undefined);
+	assert.equal(harnessExecutorError([{ type: "toolCall", id: "c1", name: "read", arguments: {} }, { type: "text", text: errText }], "antigravity-acp"), undefined);
+	assert.equal(harnessExecutorError([{ type: "text", text: `The log showed:\n${errText}` }], "antigravity-acp"), undefined);
+	assert.equal(harnessExecutorError([{ type: "text", text: `${errText}\nThat happens when a schema has a bad regex.` }], "antigravity-acp"), undefined, "multi-line explanations quoting the error are not matched");
+});
+
+test("acp: Antigravity executor errors on end_turn fail the run, close the broken session, and fail sub-tasks", { skip }, async (t) => {
+	const errText = '⚠ agent executor error: building toolbox: tool "mcp_pine_demo" advertises an invalid parameter schema';
+	const files = {
+		"acp/acp.json": JSON.stringify({
+			harnesses: {
+				"antigravity-acp": { name: "Google Antigravity", dir: path.dirname(STANDIN), command: process.execPath, args: [STANDIN] },
+			},
+		}),
+	};
+	const h = await harness({ files, agents: { main: { agent: { model: "acp-antigravity-acp/default", mode: "auto" } } } });
+	t.after(() => h.close());
+	const agyRecord = () => {
+		const f = path.join(h.home, "acp", "antigravity-acp", "home", "record.jsonl");
+		return fs.existsSync(f) ? fs.readFileSync(f, "utf8").trim().split("\n").filter(Boolean).map((l) => JSON.parse(l)) : [];
+	};
+
+	// 1. Direct run: executor error on end_turn fails AND closes the broken session so the next turn opens fresh.
+	const r1 = await h.pine.agents.wait(h.pine.agents.submit({ agent: "main", session: "s1", trust: "owner", prompt: acp([{ say: errText }]) }).id);
+	assert.equal(r1.status, "failed");
+	assert.match(r1.error ?? "", /agent executor error: building toolbox/);
+	const openedAfter1 = agyRecord().filter((e) => e.kind === "new").map((e) => e.session);
+	assert.equal(openedAfter1.length, 1);
+	assert.ok(agyRecord().some((e) => e.kind === "close" && e.session === openedAfter1[0]), "broken harness session was closed");
+
+	const r1Next = await h.pine.agents.wait(h.pine.agents.submit({ agent: "main", session: "s1", trust: "owner", prompt: acp([{ say: "recovered" }]) }).id);
+	assert.equal(r1Next.status, "done", r1Next.error ?? "expected recovery on fresh session");
+	assert.equal(r1Next.text, "recovered");
+	const openedAfterNext = agyRecord().filter((e) => e.kind === "new").map((e) => e.session);
+	assert.equal(openedAfterNext.length, 2, "next turn opened a fresh harness session instead of reusing the broken one");
+
+	// 2. Negative test: a normal reply quoting the error string still succeeds.
+	const r2 = await h.pine.agents.wait(h.pine.agents.submit({ agent: "main", session: "s2", trust: "owner", prompt: acp([{ say: `Seen in log: ${errText}` }]) }).id);
+	assert.equal(r2.status, "done", r2.error ?? "expected done");
+
+	// 3. Sub-agent: a child whose harness hits an executor error reports failed (not done) to the parent.
+	const childTask = `child ${acp([{ say: errText }])}`;
+	const r3 = await h.pine.agents.wait(
+		h.pine.agents.submit({
+			agent: "main",
+			session: "s3",
+			trust: "owner",
+			prompt: acp([{ call: "subagent", args: { tasks: [childTask] } }, { say: "PARENT:{{result}}" }]),
+		}).id,
+	);
+	assert.equal(r3.status, "done", r3.error ?? "expected parent done");
+	assert.match(r3.text ?? "", /Sub-task 1: failed/i);
+	assert.match(r3.text ?? "", /agent executor error: building toolbox/);
 });
