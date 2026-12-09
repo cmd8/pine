@@ -351,3 +351,88 @@ test("steady: cold Anthropic prefix staggers concurrent sub-agents until leader 
 		await h.close();
 	}
 });
+
+test("instructions: static <pine> contextBlock stays in systemPromptOverride, keeps SYSTEM.md override, and strips mid-convo project_context patches in steady()", async () => {
+	const h = await harness({
+		agents: {
+			main: { files: { "MEMORY.md": "MEM-STATIC\n" } },
+			custom: { files: { "MEMORY.md": "MEM-CUSTOM\n" } },
+		},
+	});
+	try {
+		// Custom SYSTEM.md in the agent's folder replaces basePrompt while still keeping <pine>.
+		fs.writeFileSync(path.join(h.home, "agents", "custom", "SYSTEM.md"), "CUSTOM-SYSTEM-PREAMBLE\n");
+		await h.pine.agents.run({ agent: "main", prompt: "hello", ...owner });
+		await h.pine.agents.run({ agent: "custom", prompt: "hello", ...owner });
+
+		const mainReq = h.mock.state.requests[0];
+		const customReq = h.mock.state.requests[1];
+		const mainWireSys = String(mainReq.wire.messages.find((m: any) => m.role === "system")?.content ?? "");
+		const customWireSys = String(customReq.wire.messages.find((m: any) => m.role === "system")?.content ?? "");
+		assert.ok(mainWireSys.includes('<pine>\nYou are the agent "main"'), "default agent includes <pine> in fixed system prefix");
+		assert.ok(!mainWireSys.includes("MEM-STATIC"), "steady() still strips <project_context> out of the fixed system prefix");
+		assert.ok(customWireSys.includes("CUSTOM-SYSTEM-PREAMBLE") && customWireSys.includes('<pine>\nYou are the agent "custom"'), "SYSTEM.md replaces basePrompt while keeping <pine>");
+
+		// Without before_agent_start forcing an opaque prompt, pi keeps structured sections on the session's
+		// system message, and steady() strips mid-conversation project_context/cwd section patches (even when an
+		// instruction file contains a literal </project_context> tag) while keeping sibling sections and tool deltas intact.
+		const agent = h.pine.cfg.agents.main;
+		const live = (h.pine.agents as any).lives.get("main:main");
+		const out = await (h.pine.agents as any).steady(agent, live, {
+			model: "mock-model",
+			tools: mainReq.wire.tools,
+			messages: [
+				{ role: "system", content: "BASE\n\n<project_context>\nstale\n</project_context>\n\n<cwd>/tmp/ws</cwd>" },
+				{ role: "user", content: "hello" },
+				{ role: "assistant", content: "hi" },
+				{ role: "system", content: 'Updated system prompt section "project_context":\n\n<project_context>\ndup\n</project_context>' },
+				{
+					role: "system",
+					content:
+						'Updated system prompt section "project_context":\n\n<project_context>\nliteral </project_context> leak-guard\n</project_context>\n\nUpdated system prompt section "skills":\n\n<skills>kept</skills>',
+				},
+				{ role: "system", content: "Added tool: foo" },
+				{ role: "user", content: "next" },
+			],
+		});
+		const sysMsgs = out.messages.filter((m: any) => m.role === "system");
+		assert.equal(sysMsgs.length, 3, "mid-convo project_context patch is dropped while sibling skills section and tool delta stay");
+		assert.equal(sysMsgs[0].content, "BASE");
+		assert.equal(sysMsgs[1].content, 'Updated system prompt section "skills":\n\n<skills>kept</skills>');
+		assert.equal(sysMsgs[2].content, "Added tool: foo");
+
+		// On Anthropic top-level system payloads, mid-conversation block-array system messages strip project_context
+		// text blocks while preserving tool_addition blocks and empty effort markers.
+		const anthOut = await (h.pine.agents as any).steady(
+			agent,
+			live,
+			{
+				model: "claude-opus-4-6",
+				system: [{ type: "text", text: "ANTHROPIC-BASE", cache_control: { type: "ephemeral" } }],
+				tools: [{ name: "read", input_schema: { type: "object" } }],
+				messages: [
+					{ role: "user", content: "hello" },
+					{ role: "assistant", content: "hi" },
+					{
+						role: "system",
+						content: [
+							{ type: "text", text: 'Updated system prompt section "project_context":\n\n<project_context>\ndup\n</project_context>' },
+							{ type: "tool_addition", name: "extra_tool" },
+						],
+					},
+					{ role: "system", content: [{ type: "text", text: 'Removed system prompt section "cwd".' }] },
+					{ role: "system", content: [], output_config: { effort: "high" } },
+					{ role: "user", content: "next" },
+				],
+			},
+			{ model: { api: "anthropic-messages", provider: "anthropic" } },
+		);
+		(h.pine.agents as any).finishPrefixWarm(live, true);
+		const anthSys = anthOut.messages.filter((m: any) => m.role === "system");
+		assert.equal(anthSys.length, 2, "cwd-only mid-convo Anthropic system message dropped while tool_addition and effort marker stay");
+		assert.deepEqual(anthSys[0].content, [{ type: "tool_addition", name: "extra_tool" }]);
+		assert.deepEqual(anthSys[1], { role: "system", content: [], output_config: { effort: "high" } });
+	} finally {
+		await h.close();
+	}
+});

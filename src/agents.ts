@@ -6669,6 +6669,7 @@ export class AgentManager {
 					settingsManager.applyOverrides(agent.settings as any);
 				};
 			}
+			const fixed = this.contextBlock(agent, profile, trust === "owner", short(trust));
 			const services = await createAgentSessionServices({
 				cwd: o.cwd,
 				agentDir: agent.dir,
@@ -6677,8 +6678,10 @@ export class AgentManager {
 				resourceLoaderOptions: {
 					// pi's own base prompt describes a coding assistant inside pi and points at pi's manuals,
 					// which an agent here cannot read. Agents get pine's instead; a SYSTEM.md in the agent's
-					// folder still replaces it.
-					systemPromptOverride: (base: string | undefined) => base ?? basePrompt(this.cfg, agent, trust),
+					// folder still replaces it. Pine's static <pine> block is attached here rather than in
+					// before_agent_start so pi keeps structured prompt sections instead of forcing an opaque
+					// prompt that defeats cache-preserving mid-session tool changes.
+					systemPromptOverride: (base: string | undefined) => `${base ?? basePrompt(this.cfg, agent, trust)}\n\n${fixed}`,
 					extensionFactories,
 					additionalExtensionPaths: [...cfg.extensions, ...agent.extensions, ...installed.extensions],
 					// Disable pi's ambient skill walking (parent dirs, ~/.pi, unconditional ~/.agents/skills)
@@ -7672,8 +7675,6 @@ export class AgentManager {
 					live.noteKey = undefined;
 					if (!live.ephemeral) this.kv.set(`note:${agent.id}:${live.key}`, null);
 				});
-			const fixed = this.contextBlock(agent, profile, live.trust === "owner", short(live.trust));
-			pi.on("before_agent_start", async (event: any) => ({ systemPrompt: `${event.systemPrompt}\n\n${fixed}` }));
 
 			// How many tool calls ago the conversation last sent its list of steps (stepsReminder).
 			let sinceSteps = 0;
@@ -8209,13 +8210,59 @@ export class AgentManager {
 				if (!topLevel || theirs.staticHash === staticHash) system = theirs.system;
 			}
 		}
-		const messages = [...payload.messages];
-		if (!topLevel) messages[at] = { ...messages[at], content: system };
+		const messages: any[] = [];
+		const patchRe = /<project_context>|<cwd>|system prompt section "(?:project_context|cwd)"/;
+		const stripPatch = (s: string): string => {
+			const chunks = s.split(/(?=(?:^|\n\n)(?:Updated|Removed) system prompt section "[^"]+")/);
+			const kept: string[] = [];
+			for (const raw of chunks) {
+				const chunk = raw.replace(/^\n+/, "");
+				const header = /^(?:Updated|Removed) system prompt section "([^"]+)"(?::\n\n|\.)/.exec(chunk);
+				if (header) {
+					if (header[1] === "project_context" || header[1] === "cwd") continue;
+					kept.push(chunk);
+					continue;
+				}
+				const cleaned = (stripSystemContext(chunk).system as string).trim();
+				if (cleaned) kept.push(cleaned);
+			}
+			return kept.join("\n\n").trim();
+		};
+		for (let i = 0; i < payload.messages.length; i++) {
+			const m = payload.messages[i];
+			if (!topLevel && i === at) {
+				messages.push({ ...m, content: system });
+				continue;
+			}
+			// On providers with supportsMidConvoSystemMessages, pi emits resumed section patches as later
+			// system/developer messages. Strip project_context/cwd there too so steady() does not send
+			// instruction files twice, while leaving empty effort markers and tool deltas untouched.
+			if (m.role === "system" || m.role === "developer") {
+				if (typeof m.content === "string" && patchRe.test(m.content)) {
+					const cleaned = stripPatch(m.content);
+					if (cleaned) messages.push({ ...m, content: cleaned });
+					continue;
+				}
+				if (Array.isArray(m.content) && m.content.length > 0 && m.content.some((b: any) => b?.type === "text" && typeof b.text === "string" && patchRe.test(b.text))) {
+					const nextBlocks: unknown[] = [];
+					for (const b of m.content) {
+						if (b?.type === "text" && typeof b.text === "string" && patchRe.test(b.text)) {
+							const cleaned = stripPatch(b.text);
+							if (cleaned) nextBlocks.push({ ...b, text: cleaned });
+						} else nextBlocks.push(b);
+					}
+					if (nextBlocks.length > 0 || "output_config" in m) messages.push({ ...m, content: nextBlocks });
+					continue;
+				}
+			}
+			messages.push(m);
+		}
 		const at0 = at;
 		// The files open the conversation as a message of their own, which is taken note of, and the
 		// owner's first message follows as it is. In one message with it, a small model took what its
 		// AGENTS.md says about itself ("write it here") for part of the request.
-		if (head) messages.splice(firstAt, 0, { role: "user", content: head }, { role: "assistant", content: HEAD_READ });
+		const insertAt = messages.findIndex((m: any) => m.role === "user");
+		if (head && insertAt >= 0) messages.splice(insertAt, 0, { role: "user", content: head }, { role: "assistant", content: HEAD_READ });
 		const out: any = { ...payload, messages, ...(Array.isArray(tools) ? { tools } : {}) };
 		if (topLevel) {
 			if (Array.isArray(system) ? system.length > 0 : system.length > 0) out.system = system;
