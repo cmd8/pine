@@ -1283,7 +1283,7 @@ function FindBar({ root, close, initial }: { root: () => HTMLElement | null; clo
 }
 
 /** The line above the input: what is going on right now, and the way to stop it. */
-function StatusLine({ tab }: { tab: Tab }) {
+export function StatusLine({ tab }: { tab: Tab }) {
 	useTick(1000, tab.busy || tab.isQueued);
 	// What this conversation was asked. A question of another conversation this tab holds (that one has no
 	// tab of its own) is said as waiting there, and never answered from here.
@@ -1297,10 +1297,10 @@ function StatusLine({ tab }: { tab: Tab }) {
 	const helpers = [...tab.children.values()].filter((c) => c.running).length;
 	// Nothing to say, no line: the input sits at the bottom, so the line grows the block upward and the input never moves.
 	const line = (icon: ReactNode, text: string, action?: ReactNode, warn?: boolean, state?: string) => (
-		<Marker data-line="status" data-state={state} className="min-h-7.5 py-1.5">
+		<Marker data-line="status" data-state={state} className="min-h-6 gap-1.5 text-xs [&_svg:not([class*='size-'])]:size-3.5">
 			{/* A grid centers the dot of Pulse, which would otherwise sit on the text's baseline in the icon's box. */}
-			{icon ? <MarkerIcon className={cn("grid place-items-center", warn && "text-warn")}>{icon}</MarkerIcon> : null}
-			<MarkerContent className="min-w-0 flex-1">{text}</MarkerContent>
+			{icon ? <MarkerIcon className={cn("grid size-3.5 place-items-center [&_svg:not([class*='size-'])]:size-3.5", warn && "text-warn")}>{icon}</MarkerIcon> : null}
+			<MarkerContent className="min-w-0 flex-1 truncate tabular-nums" title={text}>{text}</MarkerContent>
 			{action}
 		</Marker>
 	);
@@ -1324,7 +1324,7 @@ function StatusLine({ tab }: { tab: Tab }) {
 		if (goal) return line(<TargetIcon />, `goal · round ${goal.round} of ${goal.until} · checking whether it is met`, <Button variant="outline" size="xs" data-action="pause" onClick={() => void store.setGoal(tab, "pause")}>Pause</Button>, false, "goal");
 		if (held) return line(<TriangleAlertIcon />, `${held.req.agent} has a question for you in another conversation.`, <Button variant="outline" size="xs" data-action="go" onClick={() => void store.goToAsk(held.req)}>Go there</Button>, true, "question-elsewhere");
 		if (elsewhere) return line(<TriangleAlertIcon />, `${elsewhere.agent} · ${elsewhere.session} is waiting for you.`, <Button variant="outline" size="xs" data-action="go" onClick={() => store.activate(elsewhere)}>Go there</Button>, true, "waiting-elsewhere");
-		if (helpers) return line(<Pulse />, `${plural(helpers, "sub-task")} running`, undefined, false, "subtasks");
+		if (helpers) return line(<Pulse className="size-1.5" />, `${plural(helpers, "sub-task")} running`, undefined, false, "subtasks");
 		if (tab.programs.length) return line(<PlayIcon />, `${plural(tab.programs.length, "program")} still running`, <Button variant="ghost" size="xs" data-action="show" onClick={() => void store.command("code-running")}>Show</Button>, false, "programs");
 		return null;
 	}
@@ -1343,7 +1343,7 @@ function StatusLine({ tab }: { tab: Tab }) {
 		tab.tokens.output ? `${count(total)}↑${tab.tokens.cached ? ` (${Math.round((100 * tab.tokens.cached) / Math.max(1, total))}% cached)` : ""} ${count(tab.tokens.output)}↓` : "",
 		speedText(tab.speed),
 	].filter(Boolean);
-	return line(<Pulse />, parts.join(" · "), approval ? <Button variant="outline" size="xs" data-action="open" onClick={() => store.ask(approval.req.id)}>Open</Button> : null, waiting.length > 0, waiting.length ? "waiting" : tab.thinking ? "thinking" : "working");
+	return line(<Pulse className="size-1.5" />, parts.join(" · "), approval ? <Button variant="outline" size="xs" data-action="open" onClick={() => store.ask(approval.req.id)}>Open</Button> : null, waiting.length > 0, waiting.length ? "waiting" : tab.thinking ? "thinking" : "working");
 }
 
 /** Whose usage windows a quota is, in the words the owner knows the subscription by. */
@@ -2026,13 +2026,20 @@ export function Conversation({ tab }: { tab: Tab }) {
 						<FoldedCard tab={tab} />
 						{above === "choice" ? <ComposerChoice tab={tab} /> : above === "questions" ? <ComposerQuestions tab={tab} /> : above === "setup" ? <SetupCard tab={tab} /> : null}
 					</QuestionCardHost.Provider>
-					<StatusLine tab={tab} />
 					{chat && !above ? <WorktreeNudgeSlot tab={tab} /> : null}
 					{chat ? (
-						<Composer tab={tab} host={slot} />
+						<div className="flex flex-col gap-1">
+							<StatusLine tab={tab} />
+							<Composer tab={tab} host={slot} />
+						</div>
 					) : tab.busy || tab.isQueued ? (
-						<div className="flex items-center gap-2"><span className="min-w-0 flex-1 text-muted-foreground">This tab shows the work of one task and is read-only.</span><Button variant="outline" size="xs" onClick={() => void store.stop(tab)}><SquareIcon data-icon="inline-start" />Stop this task</Button></div>
-					) : null}
+						<div className="flex flex-col gap-1">
+							<StatusLine tab={tab} />
+							<div className="flex items-center gap-2"><span className="min-w-0 flex-1 text-muted-foreground">This tab shows the work of one task and is read-only.</span><Button variant="outline" size="xs" onClick={() => void store.stop(tab)}><SquareIcon data-icon="inline-start" />Stop this task</Button></div>
+						</div>
+					) : (
+						<StatusLine tab={tab} />
+					)}
 				</div>
 			</div>
 		</div>
