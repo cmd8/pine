@@ -64,7 +64,7 @@ import { type GitBrief, type GitPrBrief, gitBrief, homePath, uncommittedDiffStat
 import { clearGhTokenCache, computeStacks, fetchRepoPrs, repoGitHubSlug, resolveGitHubToken } from "./github.ts";
 import { branchFile, onBranchEntries, ownerMessage, redoMessage, sessionFile, standingBefore, textOf, Turns, type TurnView, type UndoHost, undoMessage, type UndoResult, undoTo } from "./undo.ts";
 import { maybeSilent, silent } from "./silent.ts";
-import { ACP_PREFIX, AcpHost, type Conversation as AcpConversation, cannotRun as acpCannotRun } from "./acp.ts";
+import { ACP_PREFIX, AcpHost, type Conversation as AcpConversation, cannotRun as acpCannotRun, stopText as acpStopText } from "./acp.ts";
 import { classify, LOOK_TOOLS, pineOwn, pineOwnRefusal, PLAN_REFUSAL, SETUP_TOOLS } from "./actions.ts";
 import { type Quota, Quotas } from "./quota.ts";
 import { Type } from "typebox";
@@ -94,6 +94,10 @@ export const subtaskReport = (res: TaskResult[], left: string[] = []): string =>
 export const THINKING_LEVELS = ["off", "minimal", "low", "medium", "high", "xhigh", "max"];
 
 const piSessionId = (session: any): string | undefined => session?.sessionManager?.getSessionId?.() ?? session?.sessionId;
+
+/** Whether a task owes its caller a non-empty answer (empty zero-tool prompts, delegated work, thread asks, or reply/notify callbacks). */
+export const owesAnswer = (task: Pick<Task, "kind" | "reply" | "meta">, toolsRan = 0): boolean =>
+	(task.kind === "prompt" && toolsRan === 0) || task.kind === "delegate" || task.kind === "subagent" || task.kind === "thread" || Boolean(task.reply) || Boolean(task.meta.notify);
 
 const contextOf = (session: any, acp?: AcpHost): ContextUse | undefined => {
 	if (String(session?.model?.provider ?? "").startsWith(ACP_PREFIX)) {
@@ -527,6 +531,8 @@ export interface RunContext {
 	refused?: Set<string>;
 	/** The owner said no to changing the agent's own memory, instructions or skills in this run; cleared when the run ends or the owner steers in. */
 	ownRefused?: boolean;
+	/** The run handed work off asynchronously (`wait: false` on delegate, subagent, or ask_conversation). */
+	handedOff?: boolean;
 }
 
 /** What goes in front of a message of the owner's that is given to running work. */
@@ -5802,6 +5808,15 @@ export class AgentManager {
 			else if (!last) (status = "failed"), (error = "the model returned nothing");
 			else if (last.stopReason === "error" || last.stopReason === "aborted") (status = "failed"), (error = last.errorMessage ?? last.stopReason);
 			else text = live.session.getLastAssistantText() ?? "";
+			const acpNoticeOnly = this.isAcp(live) ? this.acp.takeNoticeOnly(piSessionId(live.session)) : undefined;
+			const settledBoard = task.meta.boardTask !== undefined && !this.boards.heldBy(task.id).some((item) => item.id === task.meta.boardTask);
+			if (status === "done" && !compacted && !task.meta.asked?.length && !ctx.handedOff && !settledBoard && owesAnswer(task, stats.tools.length) && (!text.trim() || Boolean(acpNoticeOnly))) {
+				status = "failed";
+				error = acpNoticeOnly
+					? acpStopText(acpNoticeOnly.harness, acpNoticeOnly.name, "error", acpNoticeOnly.afterRefusal ? "it gave no answer after its own tool call was refused." : "it gave no answer.")
+					: "gave no answer";
+				text = "";
+			}
 		} catch (e) {
 			status = ctx.cancelled ? "cancelled" : "failed";
 			error = ctx.cancelled ? "cancelled" : ctx.timedOut ? `timed out after ${agent.taskTimeoutSec} s` : (streamStalled ?? errText(e));

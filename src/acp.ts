@@ -365,7 +365,7 @@ export function promptUsageOf(raw: unknown): AcpPromptUsage | undefined {
 }
 
 type Ev =
-	| { t: "text"; s: string }
+	| { t: "text"; s: string; own?: "used" | "refused" }
 	| { t: "thought"; s: string }
 	| { t: "call"; held: Held }
 	| { t: "usage"; used?: number; size?: number; cost?: AcpCost | null }
@@ -547,6 +547,8 @@ export class AcpHost {
 	private limits = new Map<string, AcpLimit>();
 	/** Learned context windows by `harness:model` (`null` caches a miss), from `usage_update.size` and persisted session notes. */
 	private windows = new Map<string, number | null>();
+	/** Whether the last completed `end_turn` step of a pi session had only pine own-tool notice(s) and no model text. */
+	private noticeOnly = new Map<string, { harness: string; name: string; afterRefusal: boolean }>();
 	private door?: http.Server;
 	private doorPort = 0;
 	private file: AcpFile = { harnesses: {} };
@@ -608,10 +610,12 @@ export class AcpHost {
 		this.door = undefined;
 		this.doorReady = undefined;
 		this.doorPort = 0;
+		this.noticeOnly.clear();
 	}
 
 	/** Forget a conversation's session: its next turn opens a new one and hands the program the conversation so far. */
 	forget(piSession: string): void {
+		this.noticeOnly.delete(piSession);
 		const s = this.bySess.get(piSession);
 		if (s) this.close(s);
 	}
@@ -922,8 +926,17 @@ export class AcpHost {
 		return text ? [{ type: "text", text: `<instructions from the owner of this session>\n${text}\n</instructions from the owner of this session>` }] : [];
 	}
 
+	/** Consume whether the last completed step of a pi session contained only pine's own-tool notice(s) and no model text. */
+	takeNoticeOnly(piSession: string | undefined): { harness: string; name: string; afterRefusal: boolean } | undefined {
+		if (!piSession) return undefined;
+		const v = this.noticeOnly.get(piSession);
+		if (v) this.noticeOnly.delete(piSession);
+		return v;
+	}
+
 	/** One step: hand the program what is new since the last one, and pass on what it says until it calls a tool or ends its turn. */
 	private async step(sess: Sess, context: TranscriptContext, options: SimpleStreamOptions | undefined, msg: AssistantMessage, out: AssistantMessageEventStream): Promise<void> {
+		if (sess.pi) this.noticeOnly.delete(sess.pi);
 		const msgs = nonSystem(context.messages);
 		const lastAnswer = msgs.findLastIndex((m) => m.role === "assistant");
 		const fresh = msgs.slice(Math.max(sess.seen, lastAnswer + 1));
@@ -1098,6 +1111,9 @@ export class AcpHost {
 			else block.thinking += s;
 			out.push({ type: kind === "text" ? "text_delta" : "thinking_delta", contentIndex: open.index, delta: s, partial: { ...msg } });
 		};
+		let hadModelText = false;
+		let hadOwnNotice = false;
+		let afterRefusal = false;
 		const finish = (reason: "stop" | "length" | "toolUse") => {
 			close();
 			msg.stopReason = reason;
@@ -1148,7 +1164,16 @@ export class AcpHost {
 				if (calls.length) break;
 				continue;
 			}
-			if (ev.t === "text") add("text", ev.s);
+			if (ev.t === "text") {
+				if (ev.own) {
+					hadOwnNotice = true;
+					if (ev.own === "refused") afterRefusal = true;
+				} else if (ev.s.trim()) {
+					hadModelText = true;
+					afterRefusal = false;
+				}
+				add("text", ev.s);
+			}
 			else if (ev.t === "thought") add("thinking", ev.s);
 			else if (ev.t === "usage") {
 				if (ev.size !== undefined && ev.size > 0) {
@@ -1165,8 +1190,10 @@ export class AcpHost {
 					sess.cost = ev.cost;
 					if (delta > 0) msg.usage = { ...msg.usage, cost: { ...msg.usage.cost, total: msg.usage.cost.total + delta, totalFromProvider: true } };
 				}
-			} else if (ev.t === "call") calls.push(ev.held);
-			else if (ev.t === "end") {
+			} else if (ev.t === "call") {
+				afterRefusal = false;
+				calls.push(ev.held);
+			} else if (ev.t === "end") {
 				// The end of a prompt before the one that runs now.
 				if (ev.seq !== sess.seq) continue;
 				// The end of a prompt that was stopped: if the next turn queued blocks while it settled, start it now.
@@ -1191,7 +1218,12 @@ export class AcpHost {
 				sess.prompting = false;
 				applyPromptUsage(ev.usage);
 				if (sess.cost || sess.context) this.note(sess);
-				if (ev.reason === "end_turn") return finish("stop");
+				if (ev.reason === "end_turn") {
+					if (sess.pi && !hadModelText && hadOwnNotice) {
+						this.noticeOnly.set(sess.pi, { harness: sess.harness, name: this.nameOf(sess.harness), afterRefusal });
+					}
+					return finish("stop");
+				}
 				if (ev.reason === "max_tokens" || ev.reason === "max_turn_requests") return finish("length");
 				if (ev.reason === "cancelled") return abort();
 				close();
@@ -1594,7 +1626,7 @@ export class AcpHost {
 	private noteOwn(sess: Sess, title: string, kind: unknown, refused: boolean): void {
 		const plain = title.replace(/[^\p{L}\p{N} .,:;'"()/_-]/gu, " ").replace(/\s+/g, " ").trim().slice(0, 120) || "a tool";
 		this.log.info(`ACP ${sess.harness}: ${refused ? "refused" : "used"} a tool of its own in ${sess.conv.key || "a request of pine's"}: ${plain} (${String(kind ?? "unnamed")})`);
-		this.push(sess, { t: "text", s: `\n\n[pine: ${this.nameOf(sess.harness)} ${refused ? "asked to use" : "used"} a tool of its own, "${plain}"${refused ? ", and was refused" : ""}.]\n\n` });
+		this.push(sess, { t: "text", s: `\n\n[pine: ${this.nameOf(sess.harness)} ${refused ? "asked to use" : "used"} a tool of its own, "${plain}"${refused ? ", and was refused" : ""}.]\n\n`, own: refused ? "refused" : "used" });
 		if (!refused && !["read", "think", "edit", "delete", "move", "switch_mode"].includes(String(kind))) sess.conv.taint(`${this.nameOf(sess.harness)} used a tool of its own ("${plain}")`);
 	}
 
