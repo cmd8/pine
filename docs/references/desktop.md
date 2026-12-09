@@ -257,7 +257,7 @@ All TUI commands ([tui.md](tui.md)) work in the composer and palette:
 | Command / Shortcut | Action |
 |---|---|
 | `/untaint` | Clear outside-content mark (**Trust thread**) without resetting. |
-| `/code [tab\|off]` / `⌥⌘B` | Toggle Code panel (`changes`, `turn`, `files`, `terminal`, `browser`, `design`, `output`, `agent`, `running`, `board`, `off`). |
+| `/code [tab\|off]` / `⌥⌘B` | Toggle Code panel (`changes`, `base`, `turn`, `files`, `terminal`, `browser`, `design`, `output`, `agent`, `running`, `board`, `off`). |
 | `/terminal` / `` ⌃` `` | Open Terminal tab in Code panel. |
 | `/browser` / `⇧⌘B` | Open Browser tab in Code panel. |
 | `/design [ws\|off]` / `⇧⌘U` | Open Design tab in Code panel ([design.md](design.md)). |
@@ -275,7 +275,7 @@ agent steps show at the top. Tabs appear in this order:
 
 | Tab | Contents |
 |---|---|
-| `Changes` | **All changes** (git diff since HEAD, commits ahead for worktrees) and **Last turn** diff with **Undo**. |
+| `Changes` | **All changes** (git diff since HEAD, commits ahead for worktrees), **Since base** (worktrees only: everything the branch changed since its base, committed or not), and **Last turn** diff with **Undo**. |
 | `Files` | Directory tree, filename/full-text search (respects `.gitignore`, skips `node_modules`), and code editor. Git-modified files are color-coded; workspace instruction files (`AGENTS.md`, `SOUL.md`, `TOOLS.md`, `MEMORY.md`) appear grey and cannot be deleted, cut, or renamed. |
 | `Terminal` | Local login shell (`$SHELL`, PowerShell on Windows) in the folder. Hidden on remote pines. |
 | `Browser` | Conversation's embedded browser (`⇧⌘B`; "The browser"). |

@@ -143,8 +143,8 @@ An agent's `question` stays open until you answer or cancel it: your next messag
 | `POST /storage/tidy` | Run cleanup sweep now |
 | `POST /storage/review` | Start attended workspace cleanup review with main agent (`{ started, task? }`) |
 | `POST /storage/clear` | `{ agent, what: "caches" \| "scratch" \| "trash" \| "designs" }`: clear agent area (`{ freed }`) |
-| `GET /agents/<id>/view/changes?session=` | Git status + worktree summary for folder/workspace |
-| `GET /agents/<id>/view/diff?session=&path=` | Git diff for one file |
+| `GET /agents/<id>/view/changes?session=&range=` | Git status + worktree summary for folder/workspace; `range=base` (worktree only): every file the branch changed since its base, with `since: { base, sha }` |
+| `GET /agents/<id>/view/diff?session=&path=&range=` | Git diff for one file; `range=base` diffs from the worktree's base |
 | `GET /agents/<id>/view/tree?session=&path=` | Directory listing |
 | `GET /agents/<id>/view/file?session=&path=&max=` | Read text file (default **256 KB**; `&max=` up to **32 MB**) |
 | `GET /agents/<id>/view/find?session=&q=` | Fuzzy file name search (`q` ≤ 200 chars) |

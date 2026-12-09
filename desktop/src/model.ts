@@ -258,6 +258,20 @@ const ownerSaid = (t: Task) => (t.meta?.quotes?.length ? t.prompt : (t.meta?.bod
 
 export type CodeView = CodeViewName;
 
+/** The ranges of the code panel's Changes view: from HEAD, from where a worktree's branch left its base, or the owner's last message. */
+export type ChangesRange = "changes" | "base" | "turn";
+
+/** The ranges a tab's Changes offers, in order: "Since base" only for a conversation that works in a worktree, which has a base. */
+export const changeRanges = (tab: Pick<Tab, "worktree">): ChangesRange[] => (tab.worktree ? ["changes", "base", "turn"] : ["changes", "turn"]);
+
+/**
+ * What a tab's Changes shows for the panel's view: the view itself when the tab offers it, and "All changes" for
+ * "Since base" on a tab without a worktree. The view is shared by every tab, so a worktree tab opened next still
+ * shows Since base.
+ */
+export const changesRange = (view: CodeView, tab: Pick<Tab, "worktree">): ChangesRange | undefined =>
+	view === "changes" || view === "turn" ? view : view === "base" ? (tab.worktree ? "base" : "changes") : undefined;
+
 /** The two panes a window has besides its tabs: the side panel (code/browser/design) and the view of all of pine. */
 export type Beside = "code" | "view";
 

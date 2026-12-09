@@ -13,7 +13,7 @@ import { mainAgentId, type PineConfig, purposeOf, RESERVED_TOPICS } from "./conf
 import { type Approvals, timingSafeEqual } from "./security.ts";
 import type { Bus, QuestionState, State, TaskStore } from "./store.ts";
 import { addServer, listServers, removeServer } from "./mcp-config.ts";
-import { changes, diffOf, DownloadError, type DownloadPlan, listDir, MAX_EDIT, prepareDownload, prepareHomeDownload, readText, findFiles, grepFiles, homeFile, homePlaces, homeTree } from "./workspace-view.ts";
+import { branchBase, changes, diffOf, DownloadError, git, isSha, type DownloadPlan, listDir, MAX_EDIT, prepareDownload, prepareHomeDownload, readText, findFiles, grepFiles, homeFile, homePlaces, homeTree } from "./workspace-view.ts";
 import { isDesignPreset, type DesignPreset } from "./design.ts";
 import { isDesignExportFormat } from "./design-export.ts";
 import {
@@ -381,7 +381,12 @@ export class HttpServer {
 							const root = this.manager.viewRoot(agentId, session);
 							if (!root) throw new HttpError(404, "no such agent");
 							const rel = q.get("path") ?? "";
-							const found = parts[3] === "find" ? { files: await findFiles(root, (q.get("q") ?? "").slice(0, 200)) } : parts[3] === "grep" ? { files: await grepFiles(root, (q.get("q") ?? "").slice(0, 200)) } : parts[3] === "changes" ? { root, ...(await changes(root)), worktree: await this.worktreeLine(agentId, session) } : parts[3] === "diff" ? await diffOf(root, rel) : parts[3] === "tree" ? listDir(root, rel) : parts[3] === "file" ? readText(root, rel, q.has("max") ? Math.max(1, Math.min(MAX_EDIT, Math.floor(num("max") || 0))) : undefined) : undefined;
+							// Which changes: from HEAD (no range), or from where a worktree's branch left its base.
+							const range = q.get("range");
+							if (range !== null && range !== "base") throw new HttpError(400, `range must be "base" or left out: got ${JSON.stringify(range)}`);
+							const since = range === "base" && (parts[3] === "changes" || parts[3] === "diff") ? await this.sinceBase(agentId, session) : undefined;
+							const from = since ? { since: since.sha } : {};
+							const found = parts[3] === "find" ? { files: await findFiles(root, (q.get("q") ?? "").slice(0, 200)) } : parts[3] === "grep" ? { files: await grepFiles(root, (q.get("q") ?? "").slice(0, 200)) } : parts[3] === "changes" ? { root, ...(await changes(root, from)), worktree: await this.worktreeLine(agentId, session), ...(since ? { since } : {}) } : parts[3] === "diff" ? await diffOf(root, rel, from) : parts[3] === "tree" ? listDir(root, rel) : parts[3] === "file" ? readText(root, rel, q.has("max") ? Math.max(1, Math.min(MAX_EDIT, Math.floor(num("max") || 0))) : undefined) : undefined;
 							if (!found) throw new HttpError(404, "nothing there");
 							return send(200, found);
 						}
@@ -1034,6 +1039,20 @@ export class HttpServer {
 		await this.manager.reloadModels();
 		const chosen = probe && !(probe as { signIn?: string }).signIn ? await settleModel(this.cfg, this.manager, this.log, `acp-${id}`) : undefined;
 		return { probe, chosen };
+	}
+
+	/**
+	 * The commit a conversation's worktree branch left its base at, worked out here from the
+	 * worktree's record (`branchBase`, what the side bar counts from) and never taken from the
+	 * request. A conversation that is not in a worktree has none.
+	 */
+	private async sinceBase(agent: string, session: string): Promise<{ base: string; sha: string }> {
+		const tree = this.manager.worktreeOf(agent, session);
+		if (!tree) throw new HttpError(404, "this conversation does not work in a worktree, so it has no base to compare with");
+		const ref = await branchBase(tree.path, tree.base, tree.from);
+		const sha = ref === "HEAD" ? (await git(tree.path, ["rev-parse", "--verify", "--quiet", "HEAD"])).out.trim() : ref;
+		if (!isSha(sha)) throw new HttpError(404, "the worktree's branch has no commit to compare with");
+		return { base: tree.base, sha };
 	}
 
 	/** What the code pane says of a conversation's worktree beside its changes: its branch, and how far it is from its base. */

@@ -57,6 +57,7 @@ test("manual: search finds stable landmark chapters, supports reading, paginatio
 		["mermaid flowchart diagram", /^desktop($|#)/],
 		["sidebar curved straight flush rail", /^desktop($|#)/],
 		["github pr ci branch stack", /^desktop($|#)/],
+		["changes since base worktree branch", /^(desktop|coding)($|#)/],
 		["events trace causal", /^(api|events)($|#)/],
 		["whenBusy steer reply route", /^(events|api|sources)($|#)/],
 		["acp local binary", /^(acp|commands)($|#)/],
