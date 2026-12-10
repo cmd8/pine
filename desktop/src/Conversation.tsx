@@ -65,6 +65,9 @@ import { isQuotePart, MAX_QUOTE_CHARS, sameSource } from "../../src/quotes.ts";
 /** A note's tone is information (a warning, a failure), so it colors the note's icon. */
 const NOTE_TONE: Record<string, string | undefined> = { warn: "text-warn", bad: "text-destructive", good: "text-primary", accent: "text-primary" };
 
+/** Multi-line markers anchor their 16px icon optically to line 1 of text-sm (20px -> 2px offset). */
+const MARKER_ICON_TOP = "self-start translate-y-0.5";
+
 const TONE_ICON: Record<Tone, LucideIcon> = { muted: InfoIcon, warn: TriangleAlertIcon, bad: TriangleAlertIcon, good: CheckIcon, accent: Undo2Icon };
 
 type RunStatus = "run" | "ok" | "fail" | "done" | "failed" | "cancelled";
@@ -877,7 +880,7 @@ function UndoNote({ item }: { item: Extract<Item, { t: "note" }> }) {
 			</Marker>
 			{warnings.map((l, i) => (
 				<Marker key={i} data-tone={l.tone ?? "warn"} className="select-text">
-					<MarkerIcon className={NOTE_TONE.warn}>
+					<MarkerIcon className={cn(MARKER_ICON_TOP, NOTE_TONE.warn)}>
 						<TriangleAlertIcon />
 					</MarkerIcon>
 					<MarkerContent>{l.text}</MarkerContent>
@@ -998,7 +1001,7 @@ function rowContent(item: Item, tab: Tab, last?: boolean, openQuestions?: boolea
 			return (
 				// The tone is said as data too: the tests find a note by it.
 				<Marker data-tone={item.tone} data-kind={item.kind} className="select-text">
-					<MarkerIcon className={NOTE_TONE[item.tone]}>
+					<MarkerIcon className={cn(MARKER_ICON_TOP, NOTE_TONE[item.tone])}>
 						<ToneIcon />
 					</MarkerIcon>
 					<MarkerContent>
@@ -1048,7 +1051,7 @@ function rowContent(item: Item, tab: Tab, last?: boolean, openQuestions?: boolea
 			const w = item.swarm;
 			return (
 				<Marker className="select-text" data-item="swarm" data-state={w.status === "active" && w.checking ? "checking" : w.status}>
-					<MarkerIcon>{w.status === "done" ? <CheckIcon /> : w.status === "active" ? <UsersIcon /> : <ClockIcon />}</MarkerIcon>
+					<MarkerIcon className={MARKER_ICON_TOP}>{w.status === "done" ? <CheckIcon /> : w.status === "active" ? <UsersIcon /> : <ClockIcon />}</MarkerIcon>
 					<MarkerContent>
 						swarm · {w.note}
 						{item.full ? <span className="block">the job: {short(oneLine(w.objective), 320)}</span> : null}
@@ -1061,7 +1064,7 @@ function rowContent(item: Item, tab: Tab, last?: boolean, openQuestions?: boolea
 			const wait = g.status !== "met" && g.status !== "active";
 			return (
 				<Marker className="select-text">
-					<MarkerIcon>{g.status === "met" ? <CheckIcon /> : wait ? <ClockIcon /> : <TargetIcon />}</MarkerIcon>
+					<MarkerIcon className={MARKER_ICON_TOP}>{g.status === "met" ? <CheckIcon /> : wait ? <ClockIcon /> : <TargetIcon />}</MarkerIcon>
 					<MarkerContent>
 						goal · {g.note}
 						{g.reason ? <span className="block">{short(oneLine(g.reason), 240)}</span> : null}

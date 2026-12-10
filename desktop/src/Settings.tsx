@@ -1783,7 +1783,7 @@ function SignIn({ provider, type, reload }: { provider: string; type?: "api_key"
 							</Field>
 						)
 					) : !state?.done && !error ? (
-						<div className="flex items-center gap-2 text-muted-foreground"><Pulse label="Loading" /> {state?.url ? "Waiting for you to sign in in the browser…" : "Starting…"}</div>
+						<div className="flex items-start gap-2 text-muted-foreground"><Pulse label="Loading" className="translate-y-1.5" /> {state?.url ? "Waiting for you to sign in in the browser…" : "Starting…"}</div>
 					) : null}
 					{state?.done && !state.error ? (
 						<Alert data-tone="good">
@@ -2212,7 +2212,7 @@ function AcpSignInDialog({ acp }: { acp: AcpPrograms }) {
 							<FieldDescription>After you sign in, the page will show you a code. Paste it here.</FieldDescription>
 						</Field>
 					) : s.step !== "failed" && s.step !== "terminal" ? (
-						<div className="flex items-center gap-2 text-muted-foreground"><Pulse label="Loading" /> {s.url ? "Waiting for you to sign in in the browser…" : "Starting…"}</div>
+						<div className="flex items-start gap-2 text-muted-foreground"><Pulse label="Loading" className="translate-y-1.5" /> {s.url ? "Waiting for you to sign in in the browser…" : "Starting…"}</div>
 					) : null}
 				</FieldGroup>
 				<DialogFooter>
@@ -2526,7 +2526,9 @@ function NewDecision({ servers, signedIn, made }: { servers: string[]; signedIn:
 						</Field>
 						<Field orientation="horizontal">
 							<Switch id={`${field}-local`} checked={f.local} onCheckedChange={(local) => setF({ ...f, local })} />
-							<FieldLabel htmlFor={`${field}-local`}>On my network, under a name that does not look local (Tailscale)</FieldLabel>
+							<FieldContent>
+								<FieldLabel htmlFor={`${field}-local`}>On my network, under a name that does not look local (Tailscale)</FieldLabel>
+							</FieldContent>
 						</Field>
 						<Field>
 							<FieldLabel htmlFor={`${field}-key`}>Key</FieldLabel>
