@@ -705,6 +705,33 @@ test("worktreeDiffStat picks the closest merge-base across local base and its up
 	assert.deepEqual(await worktreeDiffStat(wtLocal.path, wtLocal.base, wtLocal.from, false), { added: 2, removed: 0 });
 });
 
+test("worktreeDiffStat of a worktree attached while the checkout stands on a stale branch counts from a remote's default branch", boxed, async (t) => {
+	const { dir, git } = repository(t);
+	const bare = fs.realpathSync(fs.mkdtempSync(path.join(os.homedir(), ".pine-test-remote-")));
+	t.after(() => fs.rmSync(bare, { recursive: true, force: true }));
+	execFileSync("git", ["init", "--bare", "-q", bare], { stdio: "pipe" });
+	git("remote", "add", "upstream", bare);
+	git("push", "-q", "upstream", "main");
+	git("checkout", "-q", "-b", "stale");
+	const wt = await make({ folder: dir, name: "attached", kind: "conversation" });
+	assert.equal(wt.base, "stale");
+
+	git("checkout", "-q", "main");
+	fs.writeFileSync(path.join(dir, "project.txt"), Array.from({ length: 40 }, (_, i) => `line ${i + 1}`).join("\n") + "\n");
+	git("add", "project.txt");
+	git("commit", "-qm", "the project moved on");
+	git("push", "-q", "upstream", "main");
+	git("checkout", "-q", "stale");
+	execFileSync("git", ["-C", wt.path, "reset", "--hard", "-q", "upstream/main"], { stdio: "pipe" });
+	fs.writeFileSync(path.join(wt.path, "feature.txt"), "only\nthis\n");
+	execFileSync("git", ["-C", wt.path, "add", "feature.txt"], { stdio: "pipe" });
+	commitIn(wt.path, "the feature");
+
+	assert.deepEqual(await worktreeDiffStat(wt.path, wt.base, wt.from, false), { added: 42, removed: 0 });
+	git("remote", "set-head", "upstream", "main");
+	assert.deepEqual(await worktreeDiffStat(wt.path, wt.base, wt.from, false), { added: 2, removed: 0 });
+});
+
 test("changes and diffOf since the branch's base list committed, uncommitted and new files, from the same merge-base the side bar counts", boxed, async (t) => {
 	const { dir, git } = repository(t);
 	const bare = fs.realpathSync(fs.mkdtempSync(path.join(os.homedir(), ".pine-test-remote-")));
