@@ -318,7 +318,15 @@ function useElapsed(started: number | undefined): string | undefined {
 	return started === undefined ? undefined : shortElapsed(started, Date.now());
 }
 
-let focusAfterRename: { agent: string; session?: string; name?: string } | undefined;
+let focusAfterRename: { agent: string; session: string } | undefined;
+
+function focusRow(list: Element | null | undefined, agent: string, session: string): void {
+	const rows = [...(list ?? document).querySelectorAll<HTMLElement>("[data-slot=sidebar-menu-item][data-agent][data-session]")];
+	const option = rows.find((r) => r.dataset.agent === agent && r.dataset.session === session)?.querySelector<HTMLElement>("[role=option]");
+	if (!option) return void (focusAfterRename = { agent, session });
+	focusAfterRename = undefined;
+	option.focus();
+}
 
 function ConversationNameInput({ title, onDone }: { title: string; onDone: (to: string | undefined, byKey: boolean) => void }) {
 	const [value, setValue] = useState(title);
@@ -363,11 +371,10 @@ const Row = memo(function Row({ agent, c, depth = 0, last = false, hasChild = fa
 	const item = useRef<HTMLLIElement>(null);
 	useEffect(() => {
 		const wanted = focusAfterRename;
-		if (renaming || !wanted || wanted.agent !== agent) return;
-		if (wanted.session !== c.session && !(wanted.name && wanted.name === c.name)) return;
+		if (renaming || !wanted || wanted.agent !== agent || wanted.session !== c.session) return;
 		focusAfterRename = undefined;
 		item.current?.querySelector<HTMLElement>("[role=option]")?.focus();
-	}, [renaming, agent, c.session, c.name]);
+	}, [renaming, agent, c.session]);
 	// The menu of a row among several selected is the selection's. A row that is not selected has its own, and takes the selection's place.
 	const menu = async (where?: { x: number; y: number }) => {
 		const seq = ++menuSeq;
@@ -411,13 +418,15 @@ const Row = memo(function Row({ agent, c, depth = 0, last = false, hasChild = fa
 	if (renaming)
 		return (
 			<>
-				<SidebarMenuItem role="none" className={nest(depth, layout, last, false, wide)} data-agent={agent} data-session={c.session} data-renaming="">
+				<SidebarMenuItem ref={item} role="none" className={nest(depth, layout, last, false, wide)} data-agent={agent} data-session={c.session} data-renaming="">
 					<div className="flex h-8 items-center gap-2 px-2 text-sm [&_svg]:size-4 [&_svg]:shrink-0">
 						{mark}
 						<ConversationNameInput title={title} onDone={(to, byKey) => {
-							focusAfterRename = byKey ? (to ? { agent, name: to } : { agent, session: c.session }) : undefined;
+							const from = c.session;
+							const list = item.current?.closest("[role=listbox]");
+							focusAfterRename = byKey && !to ? { agent, session: from } : undefined;
 							setRenaming(false);
-							if (to) void s.rename(agent, c.session, to);
+							if (to) void s.rename(agent, from, to).then((session) => byKey && focusRow(list, agent, session ?? from));
 						}} />
 					</div>
 				</SidebarMenuItem>
@@ -449,6 +458,7 @@ const Row = memo(function Row({ agent, c, depth = 0, last = false, hasChild = fa
 				onDoubleClick={(e) => {
 					if (held(e) || e.shiftKey || !s.titleKnown(agent, c.session)) return;
 					if (e.target instanceof Element && e.target.closest("[data-action=more]")) return;
+					focusAfterRename = undefined;
 					setRenaming(true);
 				}}
 				draggable={movable}
