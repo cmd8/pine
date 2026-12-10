@@ -1,6 +1,6 @@
 import { Listbox, ListboxItem } from "@ui-sdk/react/listbox";
 import { EllipsisIcon, GitBranchIcon, type LucideIcon, MessageSquareIcon, StarIcon } from "lucide-react";
-import { createContext, type CSSProperties, memo, type ReactNode, useContext, useRef, useState } from "react";
+import { createContext, type CSSProperties, memo, type ReactNode, useContext, useEffect, useRef, useState } from "react";
 import { cn } from "cn";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
@@ -318,14 +318,16 @@ function useElapsed(started: number | undefined): string | undefined {
 	return started === undefined ? undefined : shortElapsed(started, Date.now());
 }
 
-function ConversationNameInput({ title, onDone }: { title: string; onDone: (to?: string) => void }) {
+let focusAfterRename: { agent: string; session?: string; name?: string } | undefined;
+
+function ConversationNameInput({ title, onDone }: { title: string; onDone: (to: string | undefined, byKey: boolean) => void }) {
 	const [value, setValue] = useState(title);
 	const ended = useRef(false);
-	const finish = (keep: boolean) => {
+	const finish = (keep: boolean, byKey: boolean) => {
 		if (ended.current) return;
 		ended.current = true;
 		const to = value.trim();
-		onDone(keep && to && to !== title ? to : undefined);
+		onDone(keep && to && to !== title ? to : undefined, byKey);
 	};
 	return (
 		<Input
@@ -338,10 +340,11 @@ function ConversationNameInput({ title, onDone }: { title: string; onDone: (to?:
 			onChange={(e) => setValue(e.target.value)}
 			onKeyDown={(e) => {
 				e.stopPropagation();
-				if (e.key === "Enter") (e.preventDefault(), finish(true));
-				if (e.key === "Escape") (e.preventDefault(), finish(false));
+				if (e.nativeEvent.isComposing) return;
+				if (e.key === "Enter") (e.preventDefault(), finish(true, true));
+				if (e.key === "Escape") (e.preventDefault(), finish(false, true));
 			}}
-			onBlur={() => finish(true)}
+			onBlur={() => finish(true, false)}
 		/>
 	);
 }
@@ -357,6 +360,14 @@ const Row = memo(function Row({ agent, c, depth = 0, last = false, hasChild = fa
 	const title = s.titleOf(agent, c.session);
 	const picked = s.selected.has(key);
 	const [renaming, setRenaming] = useState(false);
+	const item = useRef<HTMLLIElement>(null);
+	useEffect(() => {
+		const wanted = focusAfterRename;
+		if (renaming || !wanted || wanted.agent !== agent) return;
+		if (wanted.session !== c.session && !(wanted.name && wanted.name === c.name)) return;
+		focusAfterRename = undefined;
+		item.current?.querySelector<HTMLElement>("[role=option]")?.focus();
+	}, [renaming, agent, c.session, c.name]);
 	// The menu of a row among several selected is the selection's. A row that is not selected has its own, and takes the selection's place.
 	const menu = async (where?: { x: number; y: number }) => {
 		const seq = ++menuSeq;
@@ -403,7 +414,11 @@ const Row = memo(function Row({ agent, c, depth = 0, last = false, hasChild = fa
 				<SidebarMenuItem role="none" className={nest(depth, layout, last, false, wide)} data-agent={agent} data-session={c.session} data-renaming="">
 					<div className="flex h-8 items-center gap-2 px-2 text-sm [&_svg]:size-4 [&_svg]:shrink-0">
 						{mark}
-						<ConversationNameInput title={title} onDone={(to) => (setRenaming(false), to && void s.rename(agent, c.session, to))} />
+						<ConversationNameInput title={title} onDone={(to, byKey) => {
+							focusAfterRename = byKey ? (to ? { agent, name: to } : { agent, session: c.session }) : undefined;
+							setRenaming(false);
+							if (to) void s.rename(agent, c.session, to);
+						}} />
 					</div>
 				</SidebarMenuItem>
 				{subRows}
@@ -414,6 +429,7 @@ const Row = memo(function Row({ agent, c, depth = 0, last = false, hasChild = fa
 			{/* The row is the stock menu button drawn as the list's option, so the list keeps its one tab stop and its arrows. */}
 			<SidebarMenuItem
 				role="none"
+				ref={item}
 				className={cn("@container/row", nest(depth, layout, last, false, wide))}
 				data-agent={agent}
 				data-session={c.session}
